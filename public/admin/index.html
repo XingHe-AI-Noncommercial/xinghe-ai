@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>招募管理端 · Cloudflare Workers + D1</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f2f5fb;color:#1b2b48;font-size:14px}
+header{background:#0d2b52;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
+header b{letter-spacing:2px}
+main{max-width:1080px;margin:22px auto;padding:0 16px}
+.card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 4px 18px rgba(20,40,80,.08)}
+h2{font-size:16px;margin:0 0 14px}
+label{display:block;font-size:12px;color:#5b6b88;margin-bottom:4px}
+input,select,textarea{width:100%;border:1px solid #ccd6e8;border-radius:8px;padding:8px 10px;font-size:13px;background:#fff;color:#1b2b48}
+textarea{min-height:56px;resize:vertical}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+button{border:none;border-radius:8px;padding:9px 14px;cursor:pointer;font-size:13px;font-weight:700}
+.primary{background:#1a73e8;color:#fff}.danger{background:#e95353;color:#fff}.ghost{background:#e8edf6;color:#42557a}
+button:hover{filter:brightness(.95)}
+.bar{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.err{background:#ffe8e8;color:#a02020;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px}
+.ok{background:#e5f7ee;color:#1c7a45;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e6ebf4}
+th{color:#5b6b88;font-weight:600}
+#login{max-width:380px;margin:80px auto}
+.pool-item{border:1px solid #e2e8f3;border-radius:10px;padding:14px;margin-bottom:14px;background:#fbfcff}
+.pool-item.off{opacity:.6}
+.tag{font-size:11px;background:#e8f0ff;color:#1a73e8;border-radius:999px;padding:2px 8px;margin-left:8px}
+.tag.gold{background:#fff3d6;color:#9a6a00}
+@media(max-width:700px){.grid,.grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.g2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><b>招募管理端</b><span id="who"></span></header>
+
+<div id="login" class="card">
+  <h2>管理员登录</h2>
+  <div id="loginErr" class="err" style="display:none"></div>
+  <label>账号</label><input id="lgUser" value="admin" autocomplete="username">
+  <label style="margin-top:10px">密码</label><input id="lgPass" type="password" autocomplete="current-password">
+  <div class="bar"><button class="primary" onclick="login()">登录</button></div>
+  <p style="font-size:12px;color:#8a97ad;margin-top:14px">默认账号 admin / Admin@123456，部署后请立即在下方修改密码。</p>
+</div>
+
+<main id="main" style="display:none">
+  <div id="msg"></div>
+
+  <section class="card">
+    <h2>卡池配置 <span style="font-size:12px;font-weight:400;color:#8a97ad">只有 enabled=1 且在时间窗内的池才会出现在玩家端</span></h2>
+    <div id="pools"></div>
+    <div class="bar">
+      <button class="ghost" onclick="addPool()">＋ 新增卡池</button>
+      <button class="ghost" onclick="loadPools()">刷新列表</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>最近抽卡流水</h2>
+    <div class="bar"><button class="ghost" onclick="loadDraws()">刷新</button></div>
+    <table><thead><tr><th>ID</th><th>玩家</th><th>卡池</th><th>星级</th><th>角色</th><th>UP</th><th>时间</th></tr></thead><tbody id="draws"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>修改管理员密码</h2>
+    <div class="grid g3">
+      <div><label>原密码</label><input id="oldPw" type="password"></div>
+      <div><label>新密码（至少 8 位）</label><input id="newPw" type="password"></div>
+      <div style="display:flex;align-items:flex-end"><button class="primary" onclick="changePw()">修改密码</button></div>
+    </div>
+  </section>
+
+  <div class="bar"><button class="danger" onclick="logout()">退出登录</button></div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function msg(text,ok=false){const e=$('#msg');e.innerHTML=`<div class="${ok?'ok':'err'}">${esc(text)}</div>`;setTimeout(()=>e.innerHTML='',3000);}
+async function api(path,opts={}){
+  const res=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts));
+  const d=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(d.error||('请求失败 '+res.status));
+  return d;
+}
+function toLocalInput(ms){
+  const d=new Date(ms+8*3600000);
+  return d.toISOString().slice(0,16);
+}
+function fromLocalInput(v){ return new Date(v+':00+08:00').getTime(); }
+
+async function login(){
+  try{
+    const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('#lgUser').value,password:$('#lgPass').value})});
+    $('#who').textContent=d.username; $('#login').style.display='none'; $('#main').style.display='block';
+    await Promise.all([loadPools(),loadDraws()]);
+  }catch(e){ $('#loginErr').style.display='block'; $('#loginErr').textContent=e.message; }
+}
+async function logout(){ await api('/api/admin/logout',{method:'POST',body:'{}'}); location.reload(); }
+
+async function loadPools(){
+  const d=await api('/api/admin/pools');
+  $('#pools').innerHTML=d.pools.map((p,i)=>{
+    const typeTag=p.type==='archive'?'<span class="tag gold">档案</span>':'<span class="tag">普通</span>';
+    return `<div class="pool-item ${p.enabled?'':'off'}" id="pi${i}">
+      <h3 style="margin:0 0 12px;font-size:14px">${esc(p.id)} ${typeTag}</h3>
+      <div class="grid">
+        <div><label>ID（唯一）</label><input id="f${i}_id" value="${esc(p.id)}"></div>
+        <div><label>名称</label><input id="f${i}_name" value="${esc(p.name)}"></div>
+        <div><label>类型</label><select id="f${i}_type"><option value="normal" ${p.type==='normal'?'selected':''}>普通招募</option><option value="archive" ${p.type==='archive'?'selected':''}>档案招募</option></select></div>
+        <div><label>启用</label><select id="f${i}_enabled"><option value="1" ${p.enabled?'selected':''}>开启</option><option value="0" ${!p.enabled?'selected':''}>关闭</option></select></div>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div><label>开始时间（GMT+8）</label><input id="f${i}_start" type="datetime-local" value="${toLocalInput(p.startAt)}"></div>
+        <div><label>结束时间（GMT+8）</label><input id="f${i}_end" type="datetime-local" value="${toLocalInput(p.endAt)}"></div>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <div><label>4★ 概率</label><input id="f${i}_r4" value="${esc(p.r4)}"></div>
+        <div><label>3★ 概率</label><input id="f${i}_r3" value="${esc(p.r3)}"></div>
+        <div><label>2★ 概率</label><input id="f${i}_r2" value="${esc(p.r2)}"></div>
+        <div><label>彩升4★</label><input id="f${i}_upRate" value="${esc(p.upRate)}"></div>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div><label>UP 角色（JSON 数组，最多2个）</label><input id="f${i}_ups" value="${esc(JSON.stringify(p.ups))}"></div>
+        <div><label>说明</label><input id="f${i}_note" value="${esc(p.note)}"></div>
+      </div>
+      <div class="bar">
+        <button class="primary" onclick="savePool(${i})">保存</button>
+        <button class="ghost" onclick="togglePool('${esc(p.id)}')">${p.enabled?'停用':'启用'}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function collect(i){
+  return {
+    id:$('#f'+i+'_id').value.trim(), name:$('#f'+i+'_name').value.trim(), type:$('#f'+i+'_type').value,
+    enabled:$('#f'+i+'_enabled').value==='1', startAt:fromLocalInput($('#f'+i+'_start').value),
+    endAt:fromLocalInput($('#f'+i+'_end').value), r4:$('#f'+i+'_r4').value, r3:$('#f'+i+'_r3').value,
+    r2:$('#f'+i+'_r2').value, upRate:$('#f'+i+'_upRate').value,
+    ups:JSON.parse($('#f'+i+'_ups').value||'[]'), note:$('#f'+i+'_note').value
+  };
+}
+async function savePool(i){
+  try{ await api('/api/admin/pools',{method:'POST',body:JSON.stringify(collect(i))}); msg('保存成功',true); await loadPools(); }
+  catch(e){ msg(e.message); }
+}
+async function togglePool(id){
+  try{ await api('/api/admin/pools/'+encodeURIComponent(id)+'/toggle',{method:'POST',body:'{}'}); msg('状态已切换',true); await loadPools(); }
+  catch(e){ msg(e.message); }
+}
+async function addPool(){
+  const id=prompt('新卡池 ID（英文/数字/下划线）','event-2026');
+  if(!id) return;
+  const now=Date.now();
+  try{
+    await api('/api/admin/pools',{method:'POST',body:JSON.stringify({
+      id,name:id,type:'normal',enabled:0,startAt:now,endAt:now+7*86400000,
+      r4:'0.300%',r3:'2.700%',r2:'37.000%',upRate:'50%',ups:[],note:'新建卡池，请补全配置后启用'
+    })});
+    msg('已新增（默认关闭）',true); await loadPools();
+  }catch(e){ msg(e.message); }
+}
+async function loadDraws(){
+  const d=await api('/api/admin/draws?limit=100');
+  $('#draws').innerHTML=d.draws.map(r=>`<tr><td>${r.id}</td><td>${esc(r.nickname||r.uid.slice(0,8))}</td><td>${esc(r.pool_id)}</td><td>${r.star}★</td><td>${esc(r.char_name)}</td><td>${r.is_up?'UP':'-'}</td><td>${new Date(r.created_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>`).join('')||'<tr><td colspan="7">暂无记录</td></tr>';
+}
+async function changePw(){
+  try{
+    await api('/api/admin/password',{method:'POST',body:JSON.stringify({oldPassword:$('#oldPw').value,newPassword:$('#newPw').value})});
+    msg('密码已修改，请重新登录',true); setTimeout(()=>location.reload(),1200);
+  }catch(e){ msg(e.message); }
+}
+(async function(){
+  try{ await api('/api/admin/session'); $('#who').textContent='已登录'; $('#login').style.display='none'; $('#main').style.display='block'; await Promise.all([loadPools(),loadDraws()]); }
+  catch(_){}
+})();
+</script>
+</body>
+</html>
