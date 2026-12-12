@@ -655,7 +655,7 @@ function renderGacha(){
   $('#banner').classList.toggle('archive', cur.type==='archive'||cur.type==='festival');
   $('#bannerUps').innerHTML = upsHtml(cur);
   renderUpPicker();
-  const pit = me.pity[cur.id] || 0;
+  const pit = me.pity[cur.type] || 0;
   const isFes = cur.type==='festival';
   const fesLine = isFes ? `　｜　<b style="color:#ffd97a">周年庆：4★ 概率翻倍</b>` : '';
   const pickLine = cur.selectUp ? `　｜　已定向 UP：<b>${esc(selectedUp||'—')}</b>` : '';
@@ -663,7 +663,7 @@ function renderGacha(){
   $('#infoBox').innerHTML =
     `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}${r5Line}<br>`+
     `第 100 抽必出彩，其中 ${cur.upRate} 升为 4★　｜　200 抽天井　｜　十连保底：至少九白一蓝${pickLine}<br>`+
-    `本池距彩保底：<b>${100-pit}</b> 抽　｜　单抽 120 / 十连 1200 stones`;
+    `距下次必出彩：<b>${100-pit}</b> 抽（出3★及以上重置 · 各池独立计）　｜　单抽 120 / 十连 1200 stones`;
 }
 function openSwitch(){
   if(busy){ toast('演出进行中，暂不可切换'); return; }
@@ -737,7 +737,7 @@ function renderFinish(result, d, cost){
   // 保留原有信息：卡池、消耗/余额、保底进度（只是不再做星级数量统计）
   $('#sumTxt').innerHTML=
     `卡池：${esc(d.poolName||'')}　｜　${d.infinite?'不限余额':'消耗 '+cost+' stones · 余额 '+(d.stones||0).toLocaleString()}`+
-    `<br>本池距彩保底：${100-(d.pity||0)} 抽`+
+    `<br>距下次必出彩：${100-(me.pity[cur.type]||0)} 抽（出3★及以上重置 · 各池独立计）`+
     (me.spark===0 && me.totalPulls>0 ? '<br><b style="color:#c98a00">招募点数已满，可兑换</b>':'');
   const again=d.infinite?'∞':Math.floor((me.stones||0)/1200);
   $('#resRemain').textContent=`剩余可再抽：${again} 回　·　每回 1200 stones`;
