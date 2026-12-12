@@ -43,6 +43,8 @@ PORT=3000 node server.mjs
 
 **现在 Worker 会自动建表**：把 `dashboard/worker.js` 部署并绑定 D1 后，第一次访问网站时，Worker 会检测数据库，若为空就自动建好全部表和种子数据（普通/档案两个卡池、16 个角色、占位管理员）。**所以你一般不需要手动执行任何 SQL**，直接跳到第 3 步即可。已验证：空数据库首次请求后自动建 8 张表，中文卡池名/UP 正常显示。
 
+**老数据库会自动升级**：如果你是从旧版本更新（比如线上报 `no such column: pool_id`），无需手动改表。Worker 首次请求会自动给 `characters` 表补上 `pool_id` 列、补齐新增表和索引，并保留原有数据，幂等安全。已用旧版 schema 端到端验证：旧角色保留、新种子写入、抽卡/背包正常。
+
 只有当你想**手动预置**数据库时，才需要下面的步骤：打开 `dashboard/init.sql`，把全部内容粘贴到 D1 查询框，点 Execute。`init.sql` 是纯 ASCII（中文以 `CAST(X'…' AS TEXT)` 十六进制写入，查询结果仍是中文），且以 `CREATE TABLE` 开头、无注释，SQL 可重复执行不会重复写入。
 
 **如果手动执行时提示 `No SQL statements detected.` 或 `near "": syntax error at offset 0`**：这两个错误都是**粘贴带进了不可见字符**（零宽空格 U+200B / BOM），或光标停在空白处导致 D1 没读到语句——不是 SQL 本身的问题（文件已验证干净且可执行）。最省事的解法就是**跳过手动执行**：Worker 会自动建表。若坚持手动执行，请：

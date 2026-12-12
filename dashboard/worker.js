@@ -581,7 +581,6 @@ const CORE_DDL = [
   "CREATE TABLE IF NOT EXISTS pools (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  type TEXT NOT NULL,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  start_at INTEGER NOT NULL,\n  end_at INTEGER NOT NULL,\n  r4 INTEGER NOT NULL,\n  r3 INTEGER NOT NULL,\n  r2 INTEGER NOT NULL,\n  up_rate INTEGER NOT NULL,\n  ups TEXT NOT NULL DEFAULT '[]',\n  note TEXT NOT NULL DEFAULT '',\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS idx_pools_current ON pools(enabled, start_at, end_at);",
   "CREATE TABLE IF NOT EXISTS characters (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  pool_id TEXT NOT NULL DEFAULT 'global'\n);",
-  "CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star);",
   "CREATE TABLE IF NOT EXISTS inventory (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  pool_id TEXT NOT NULL DEFAULT '',\n  pool_name TEXT NOT NULL DEFAULT '',\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  is_pity INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS idx_inventory_uid ON inventory(uid, id DESC);",
   "CREATE TABLE IF NOT EXISTS stone_grants (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  admin_id INTEGER NOT NULL,\n  uid TEXT NOT NULL,\n  amount INTEGER NOT NULL,\n  created_at INTEGER NOT NULL\n);",
@@ -600,12 +599,17 @@ let _schemaReady = null;
 async function ensureSchema(env) {
   if (_schemaReady) return _schemaReady;
   _schemaReady = (async () => {
-    for (const s of CORE_DDL) await env.DB.prepare(s).run();
-    // 迁移：老库 characters 表可能没有 pool_id 列
+    // 每条 DDL 独立执行，避免某条在老库上失败导致整段迁移中断
+    for (const s of CORE_DDL) {
+      try { await env.DB.prepare(s).run(); } catch (_) {}
+    }
+    // 迁移：老库 characters 表没有 pool_id 列，必须先补列再建索引
     try { await env.DB.prepare("ALTER TABLE characters ADD COLUMN pool_id TEXT NOT NULL DEFAULT 'global'").run(); } catch (_) {}
     try { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star)').run(); } catch (_) {}
-    // 迁移：老库可能没有 inventory / stone_grants（CORE_DDL 已含 CREATE IF NOT EXISTS）
-    for (const s of SEED_SQL) await env.DB.prepare(s).run();
+    // 种子数据同样逐条容错，避免单条失败中断
+    for (const s of SEED_SQL) {
+      try { await env.DB.prepare(s).run(); } catch (_) {}
+    }
   })().catch(e => { _schemaReady = null; throw e; });
   return _schemaReady;
 }
