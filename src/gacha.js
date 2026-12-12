@@ -4,10 +4,13 @@ const PPM = 1000000;
 const PITY_LIMIT = 100;
 
 // 单抽：概率完全由服务端按卡池存储的 ppm 值计算，前端不参与任何计算。
+// pity = 连续未抽到 UP 的抽数（旧版是"连续未出3★"，现在只在抽到 UP 时清零）。
+// 是否清零由 roll() 依据"最终抽到的角色是否为 UP"决定，因为星级命中 UP 要看 is_up / selectedUp。
 export function rollOne(pool, pity) {
   const next = pity + 1;
   if (next >= PITY_LIMIT) {
-    // 第 100 抽必出「彩」，再按 up_rate 决定升为 4★ 还是 3★
+    // 第 100 抽硬保底：连续 100 抽没出 UP 时强制出「彩」，按 up_rate 升 4★ 或 3★。
+    // 硬保底触发即清零，避免 pity 卡在 100 导致之后每抽都触发保底。
     const star = randInt(PPM) < pool.up_rate ? 4 : 3;
     return { star, pity: 0, pityHit: true };
   }
@@ -16,7 +19,8 @@ export function rollOne(pool, pity) {
   const r5 = Math.max(0, Number(pool.r5) || 0);
   const a = r5, b = a + pool.r4, c = b + pool.r3, d = c + pool.r2;
   const star = r < a ? 5 : r < b ? 4 : r < c ? 3 : r < d ? 2 : 1;
-  return { star, pity: star >= 3 ? 0 : next, pityHit: false };
+  // 普通出卡不在此清零：哪怕出 3★/4★/5★，只要不是 UP 就继续累计到下一次 UP。
+  return { star, pity: next, pityHit: false };
 }
 
 // 十连保底：至少 1 张 2★（蓝）。最差结果恰好为「九白一蓝」。
@@ -82,10 +86,14 @@ export function roll(pool, count, pity, characters, selectedUp) {
         ch = pickWeighted(poolChars);
       }
     }
+    const isUp = (star === 5 || (star === 4 && ups.includes(ch.name))) ? 1 : 0;
+    // 关键改动：pity 只在「抽到 UP」时清零。出普通 3★/4★ 不再重置，数字因此稳定递减。
+    // 100 抽硬保底（one.pityHit）已在 rollOne 清零，这里不重复处理；但硬保底若正好出 UP 也保持 0。
+    if (isUp && !one.pityHit) curPity = 0;
     out.push({
       star,
       name: ch.name,
-      isUp: (star === 5 || (star === 4 && ups.includes(ch.name))) ? 1 : 0,
+      isUp,
       isLimited: star === 5 ? 1 : 0,
       selectedUp: sel && ch.name === sel ? 1 : 0,
       pityHit: !!one.pityHit
