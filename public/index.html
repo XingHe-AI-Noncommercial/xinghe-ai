@@ -135,6 +135,20 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
 @keyframes flashin{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}
 #flash .big{font-size:clamp(40px,12vw,86px);font-weight:900;background:linear-gradient(90deg,#ff5fa2,#ffd36e,#5ff0d6);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(255,255,255,.8))}
 #flash .cap{font-size:13px;letter-spacing:6px;color:#fff;text-shadow:0 0 12px #ff8ac4}
+/* 彩卡专场演出（蔚蓝档案风格） */
+#starShow{background:radial-gradient(ellipse at 50% 38%,rgba(255,255,255,.16),transparent 62%),linear-gradient(135deg,#3a1c71,#d76d77 42%,#ffaf7b 66%,#6a11cb);background-size:100% 100%;overflow:hidden;cursor:pointer}
+#starShow::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 8%,rgba(255,255,255,.20) 10%,transparent 12% 25%,rgba(255,255,255,.14) 27%,transparent 29% 50%,rgba(255,255,255,.20) 52%,transparent 54% 75%,rgba(255,255,255,.14) 77%,transparent 79%);animation:spin 9s linear infinite}
+.ss-inner{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:20px;animation:ssIn .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes ssIn{from{opacity:0;transform:translateY(30px) scale(.86)}to{opacity:1;transform:none}}
+.ss-label{font-size:12px;letter-spacing:8px;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.95);padding-left:8px}
+.ss-card{width:min(58vw,250px);aspect-ratio:3/4.2;border-radius:16px;background:linear-gradient(160deg,#fff,#ffe9f4);border:3px solid #fff;box-shadow:0 0 0 3px rgba(255,120,190,.7),0 0 40px rgba(255,200,220,.85);overflow:hidden;display:flex;flex-direction:column}
+.ss-art{flex:1;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(255,120,190,.22),rgba(110,80,255,.22));font-size:clamp(18px,5.5vw,34px);font-weight:900;color:#b23a72;text-shadow:0 2px 0 #fff;padding:12px;text-align:center;line-height:1.3}
+.ss-foot{background:linear-gradient(90deg,#fff2f8,#ffe3ef);padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.ss-foot .n{font-size:15px;font-weight:800;color:#7a2b54}
+.ss-foot .s{font-size:13px;color:#d48a00;letter-spacing:-1px}
+.ss-up{display:none;font-size:10px;font-weight:800;color:#fff;background:#ff5fa2;border-radius:999px;padding:2px 9px;margin-top:2px}
+.ss-count{font-size:13px;letter-spacing:2px;color:#fff;text-shadow:0 0 12px #ff8ac4}
+.ss-tip{font-size:11px;letter-spacing:2px;color:rgba(255,255,255,.8);margin-top:4px;animation:twinkle 1s infinite alternate}
 #finish{background:rgba(3,9,24,.88);padding:20px}
 .sum{width:min(92vw,520px);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:18px;text-align:center;font-size:12px;line-height:2}
 .sum h3{margin:0 0 8px;font-size:18px;letter-spacing:3px}
@@ -210,6 +224,17 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
   </div>
   <div class="layer" id="grid-layer" hidden><div id="grid"></div></div>
   <div id="flash"><div class="big" id="flashName">★4</div><div class="cap">新品登场</div></div>
+  <div class="layer" id="starShow" hidden>
+    <div class="ss-inner">
+      <div class="ss-label">彩 卡 登 场</div>
+      <div class="ss-card">
+        <div class="ss-art" id="ssArt"></div>
+        <div class="ss-foot"><div class="n" id="ssName"></div><div class="s" id="ssStars">★★★★</div><div class="ss-up" id="ssUp">UP</div></div>
+      </div>
+      <div class="ss-count" id="ssCount"></div>
+      <div class="ss-tip">点击任意处继续 ▸</div>
+    </div>
+  </div>
   <div class="layer" id="finish" hidden>
     <div class="sum">
       <h3>招募结果</h3>
@@ -360,7 +385,25 @@ async function play(result, cost, d){
     (me.spark===0 && me.totalPulls>0 ? '<br><b style="color:#ffd97a">招募点数已满，可兑换（演示）</b>':'');
   show('finish');
 }
-function closeStage(){ $('#stage').hidden=true; hide('finish'); hide('grid-layer'); $('#grid').innerHTML=''; $('#flash').classList.remove('on'); }
+function closeStage(){ $('#stage').hidden=true; hide('finish'); hide('grid-layer'); hide('starShow'); $('#grid').innerHTML=''; $('#flash').classList.remove('on'); window._skipStar=null; }
+let starResolve=null, starQueue=[], starIdx=0;
+function skipStar(){ if(window._skipStar) window._skipStar(); else if(starResolve) starResolve(); }
+function showStarCard(r, idx, total){
+  return new Promise(resolve=>{
+    starResolve=resolve;
+    $('#ssArt').textContent = r.name;
+    $('#ssName').textContent = r.name;
+    $('#ssStars').textContent = STARS[r.star] + (r.isUp?' UP':'');
+    $('#ssUp').style.display = r.isUp?'block':'none';
+    $('#ssCount').textContent = `彩卡 ${idx} / ${total}`;
+    show('starShow');
+    const inner=$('#starShow .ss-inner'); inner.style.animation='none'; void inner.offsetWidth; inner.style.animation='';
+    const done=()=>{ if(window._starDone)return; window._starDone=true; hide('starShow'); starResolve=null; window._skipStar=null; resolve(); };
+    window._skipStar=done;
+    el.onclick=done;
+    window._starDone=false;
+  });
+}
 let signResolve=null;
 function skipSign(){ if(window._skipFinish) window._skipFinish(); else if(signResolve) signResolve(); }
 function signPhase(){
@@ -393,12 +436,18 @@ async function backPhase(result){
 }
 async function flipPhase(result){
   const cards=[...document.querySelectorAll('#grid .card')];
-  const order=result.map((r,i)=>i).sort((a,b)=>result[a].star-result[b].star||a-b);
+  // 按抽卡顺序逐张揭晓（第 1 张 → 第 10 张），不再按稀有度从低到高排序
+  const order=result.map((r,i)=>i);
+  const goldCards=result.map((r,i)=>({r,i})).filter(x=>x.r.star===4);
+  let starNo=0;
   for(const i of order){
     const card=cards[i], r=result[i]; card.classList.add('flipped');
     if(r.star===3){ document.body.classList.add('shake'); setTimeout(()=>document.body.classList.remove('shake'),300); }
-    if(r.star===4){ $('#flashName').textContent='★4 '+r.name; $('#flash').classList.add('on'); await sleep(1600); $('#flash').classList.remove('on'); }
-    else await sleep(500);
+    if(r.star===4){
+      $('#flashName').textContent='★4'; $('#flash').classList.add('on'); await sleep(1150); $('#flash').classList.remove('on');
+      starNo++;
+      await showStarCard(r, starNo, goldCards.length); // 彩卡专场：展示这张卡是什么
+    } else await sleep(480);
   }
   await sleep(300);
 }
