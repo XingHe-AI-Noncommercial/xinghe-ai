@@ -137,6 +137,34 @@ h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
 .mg-card.matched{background:#e6f7ee;border-color:#0a9d5a;color:#0a9d5a}
 .mg-reward{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.6);z-index:130;background:linear-gradient(135deg,#ffd36e,#ff9d5c);color:#4a2a00;font-size:28px;font-weight:900;padding:20px 34px;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
 .mg-reward.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+/* 今日榜单 */
+.rank-entry{display:flex;gap:10px;margin:2px 0 20px}
+.rank-mini{flex:1;border-radius:14px;padding:12px 10px;cursor:pointer;border:1.5px solid rgba(255,255,255,.4);background:rgba(0,0,0,.24);box-shadow:0 6px 18px rgba(0,0,0,.2);transition:transform .15s;text-align:center}
+.rank-mini:hover{transform:translateY(-3px)}
+.rank-mini:active{transform:scale(.97)}
+.rank-mini .rm-ico{font-size:22px;line-height:1}
+.rank-mini .rm-t{font-size:11px;letter-spacing:1px;opacity:.8;margin-top:5px}
+.rank-mini .rm-top{font-size:12px;font-weight:800;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-mini.rm-earn{border-color:rgba(255,211,110,.75);background:linear-gradient(150deg,rgba(255,211,110,.22),rgba(0,0,0,.24))}
+.rank-mini.rm-draw{border-color:rgba(120,190,255,.75);background:linear-gradient(150deg,rgba(90,160,255,.24),rgba(0,0,0,.24))}
+.rank-mini.rm-lucky{border-color:rgba(255,140,190,.8);background:linear-gradient(150deg,rgba(255,95,162,.26),rgba(0,0,0,.24))}
+#ranks{z-index:82}
+.rank-box{max-width:440px;max-height:86vh;overflow:auto}
+.rank-tabs{display:flex;gap:8px;margin-bottom:14px}
+.rank-tabs button{flex:1;border:1.5px solid #dbe3f0;border-radius:9px;padding:9px 4px;background:#fff;color:#5b6b88;font-size:12px;font-weight:700;cursor:pointer}
+.rank-tabs button.on{border-color:var(--blue);background:var(--blue);color:#fff}
+.rank-list{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.rank-row{display:flex;align-items:center;gap:10px;border:1px solid #e6ebf4;border-radius:10px;padding:8px 10px;background:#fbfcff}
+.rank-row.me{background:#eaf3ff;border-color:#9cc4ff}
+.rank-row .rk{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;background:#eef3fc;color:#5b6b88}
+.rank-row .rk.r1{background:linear-gradient(135deg,#ffd36e,#ff9d5c);color:#4a2a00}
+.rank-row .rk.r2{background:linear-gradient(135deg,#d9e2ef,#aab8cc);color:#2b3a52}
+.rank-row .rk.r3{background:linear-gradient(135deg,#f0b98a,#c8875a);color:#3a2010}
+.rank-row .rname{flex:1;min-width:0;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-row .rval{font-size:13px;font-weight:800;color:var(--blue);white-space:nowrap}
+.rank-me{background:#0f1c33;color:#cfe4ff;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.8;margin-top:12px}
+.rank-me b{color:#ffd97a}
+.rank-empty{text-align:center;color:#7a89a5;font-size:12px;padding:28px 0}
 #stage{position:fixed;inset:0;z-index:70;background:rgba(3,9,24,.97);overflow:hidden}
 .layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
 #black{font-size:12px;letter-spacing:4px;opacity:.7;animation:fadein .4s}
@@ -269,8 +297,13 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
   <div id="home">
     <h1 class="title">招募</h1>
     <p class="sub">选择你的招募方式</p>
+    <div class="rank-entry">
+      <div class="rank-mini rm-earn" onclick="openRanks('earn')"><div class="rm-ico">💰</div><div class="rm-t">今日赚钱榜</div><div class="rm-top" id="rmEarn">加载中…</div></div>
+      <div class="rank-mini rm-draw" onclick="openRanks('draw')"><div class="rm-ico">🎴</div><div class="rm-t">今日抽卡榜</div><div class="rm-top" id="rmDraw">加载中…</div></div>
+      <div class="rank-mini rm-lucky" onclick="openRanks('lucky')"><div class="rm-ico">🍀</div><div class="rm-t">今日欧皇榜</div><div class="rm-top" id="rmLucky">加载中…</div></div>
+    </div>
     <div id="poolList"><p style="opacity:.7;font-size:13px">正在获取当期卡池…</p></div>
-    <div class="foot-links"><span onclick="openBag()">我的背包</span><span class="mg-entry" onclick="openMini()">🎮 小游戏赚石头</span><span onclick="toast('概率详情由服务端下发')">概率详情</span><span id="sparkTxt">招募点数 0 / 200</span></div>
+    <div class="foot-links"><span onclick="openBag()">我的背包</span><span class="mg-entry" onclick="openMini()">🎮 小游戏赚石头</span><span onclick="openRanks('earn')">今日榜单</span><span id="sparkTxt">招募点数 0 / 200</span></div>
   </div>
 
   <div id="gacha">
@@ -337,6 +370,22 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
   </div>
 </div>
 <div id="mgReward" class="mg-reward">+600 stones</div>
+
+<!-- 今日榜单 -->
+<div id="ranks" class="modal" hidden onclick="if(event.target===this)closeRanks()">
+  <div class="box rank-box">
+    <h3>今日榜单</h3>
+    <p style="font-size:11px;color:#8a97ad;margin:0 0 12px" id="rankDate">—</p>
+    <div class="rank-tabs">
+      <button class="on" data-k="earn" onclick="rankTab('earn')">💰 赚钱</button>
+      <button data-k="draw" onclick="rankTab('draw')">🎴 抽卡</button>
+      <button data-k="lucky" onclick="rankTab('lucky')">🍀 欧皇</button>
+    </div>
+    <div class="rank-list" id="rankList"></div>
+    <div class="rank-me" id="rankMe"></div>
+    <div class="row" style="margin-top:12px"><button class="mini" style="width:100%" onclick="closeRanks()">关闭 ✕</button></div>
+  </div>
+</div>
 
 <div id="stage" hidden>
   <div class="layer" id="black" hidden>正在连接……</div>
@@ -410,6 +459,7 @@ document.addEventListener('keydown',e=>{
   if(e.key!=='Escape') return;
   if(!$('#bag').hidden) closeBag();
   else if(!$('#mini').hidden) closeMini();
+  else if(!$('#ranks').hidden) closeRanks();
   else if(!$('#switch').hidden) closeSwitch();
   else if(!$('#confirm').hidden) closeConfirm();
 });
@@ -841,9 +891,39 @@ async function mgFlipWin(){
   }catch(e){ toast(e.message); }
 }
 
+/* ---- 今日榜单：赚钱 / 抽卡 / 欧皇 ---- */
+let rankData=null, rankKey='earn';
+async function loadRanks(){
+  try{
+    rankData=await api('/api/public/leaderboards');
+    const top=k=>{ const a=rankData[k]||[]; return a.length? a[0].nickname+' · '+a[0].value : '虚位以待'; };
+    $('#rmEarn').textContent=top('earn');
+    $('#rmDraw').textContent=top('draw');
+    $('#rmLucky').textContent=top('lucky');
+    if(!$('#ranks').hidden) renderRankList();
+  }catch(_){ $('#rmEarn').textContent='—'; }
+}
+function openRanks(k){ $('#ranks').hidden=false; rankKey=k||'earn'; renderRankList(); loadRanks(); }
+function closeRanks(){ $('#ranks').hidden=true; }
+function rankTab(k){ rankKey=k; renderRankList(); }
+function renderRankList(){
+  if(!rankData) return;
+  document.querySelectorAll('.rank-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===rankKey));
+  $('#rankDate').textContent=rankData.day+' · 北京时间 · 每类只显示前 5 名';
+  const rows=rankData[rankKey]||[];
+  const myUid=rankData.me && me ? me.uid : '';
+  const unit=rankKey==='earn'?'stones':(rankKey==='draw'?'抽':'张');
+  $('#rankList').innerHTML=rows.length? rows.map(r=>
+    `<div class="rank-row${r.uid&&r.uid===myUid?' me':''}"><span class="rk r${r.rank}">${r.rank<=3?['🥇','🥈','🥉'][r.rank-1]:r.rank}</span>`+
+    `<span class="rname">${esc(r.nickname)}${r.uid&&r.uid===myUid?'（我）':''}</span><span class="rval">${r.value.toLocaleString()} ${unit}</span></div>`
+  ).join(''):'<div class="rank-empty">今日还没有记录，快来当第一名吧 ✨</div>';
+  const m=rankData.me||{};
+  $('#rankMe').innerHTML=`📊 我的今日战绩：赚钱 <b>${(m.earn||0).toLocaleString()}</b>（小游戏 ${(m.gameEarn||0).toLocaleString()} + 签到 ${(m.sign||0).toLocaleString()}）　·　抽卡 <b>${m.draw||0}</b> 张　·　彩卡 <b>${m.lucky||0}</b> 张`;
+}
+
 (async function init(){
   try{
-    const [profile, data] = await Promise.all([api('/api/me'), api('/api/public/pools'), loadAnnouncement()]);
+    const [profile, data] = await Promise.all([api('/api/me'), api('/api/public/pools'), loadAnnouncement(), loadRanks()]);
     me=profile; pools=data.pools; renderTop(); renderHome();
     if(me.needsName){ $('#nameGate').hidden=false; setTimeout(()=>$('#ngInput').focus(),300); return; }
     if(me.signDate!==todayStr()) setTimeout(()=>toast('每日签到已就绪，点右上角领取 24000 stones'),500);

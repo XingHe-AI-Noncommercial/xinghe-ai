@@ -9,6 +9,9 @@ const ADMIN_COOKIE = 'ba_admin_session';
 const USER_COOKIE = 'ba_uid';
 const TEST_STONE_MAX = 48000; // 测试额度每次领取上限
 const MINIGAME_REWARD = 600; // 小游戏每次通关奖励石头（不限次数）
+// 一次性数据重置标记：本次更新后把所有玩家账号清空（含卡池→全部卡池未定），
+// 只重置玩家数据，不动管理员账号密码、不动角色库。用 app_meta 保证只执行一次。
+const DATA_RESET_TAG = 'player_reset_20261212';
 // 种子遗留的占位管理员 created_at=0，允许注册时覆盖；真正注册的 created_at>0
 const SEED_ADMIN_CREATED_AT = 0;
 const DEFAULT_NICKNAME = '正式玩家';
@@ -104,6 +107,93 @@ async function publicAnnouncement(env) {
     text = row ? String(row.v || '') : '';
   } catch (_) {}
   return reply({ text });
+}
+
+/* ================= 今日榜单：赚钱榜 / 抽卡榜 / 欧皇榜（各取今日前 5） ================= */
+// 今日 = 北京时间自然日；赚钱口径 = 今日小游戏奖励 + 今日签到（24000），不含测试额度发放
+async function publicLeaderboards(env, uid) {
+  const day = todayCN();
+  // 用 SQL 的北京时间日期判断是否"今日"，避免时区误差。
+  // 注意：LEFT JOIN users 后两表都有 created_at，必须带表别名前缀，否则歧义列报错。
+  const dayExpr = alias => `date(${alias}.created_at/1000, 'unixepoch', '+8 hours') = ?`;
+  const pack = (rows, unit) => rows.map((r, i) => ({
+    rank: i + 1, uid: r.uid, nickname: r.nickname || '匿名玩家',
+    value: Number(r.value) || 0, unit
+  }));
+
+  // 今日抽卡榜（抽卡张数）
+  let draw = [];
+  try {
+    const { results } = await env.DB.prepare(`
+      SELECT d.uid, u.nickname, COUNT(*) AS value, MAX(d.created_at) AS last_at
+      FROM draw_logs d LEFT JOIN users u ON u.uid=d.uid
+      WHERE ${dayExpr('d')}
+      GROUP BY d.uid ORDER BY value DESC, last_at ASC LIMIT 5
+    `).bind(day).all();
+    draw = results;
+  } catch (_) {}
+
+  // 今日欧皇榜（彩卡 4★ 数量）
+  let lucky = [];
+  try {
+    const { results } = await env.DB.prepare(`
+      SELECT d.uid, u.nickname, SUM(CASE WHEN d.star=4 THEN 1 ELSE 0 END) AS value, MAX(d.created_at) AS last_at
+      FROM draw_logs d LEFT JOIN users u ON u.uid=d.uid
+      WHERE ${dayExpr('d')}
+      GROUP BY d.uid HAVING value>0 ORDER BY value DESC, last_at ASC LIMIT 5
+    `).bind(day).all();
+    lucky = results;
+  } catch (_) {}
+
+  // 今日赚钱榜：今日小游戏收入 + 今日签到(24000)。签到只存日期，用 JS 合并。
+  let earnMap = new Map();
+  try {
+    const { results: game } = await env.DB.prepare(`
+      SELECT m.uid, u.nickname, SUM(m.reward) AS value, MAX(m.created_at) AS last_at
+      FROM minigame_logs m LEFT JOIN users u ON u.uid=m.uid
+      WHERE m.won=1 AND m.reward>0 AND ${dayExpr('m')}
+      GROUP BY m.uid
+    `).bind(day).all();
+    for (const r of game) earnMap.set(r.uid, { uid: r.uid, nickname: r.nickname, value: Number(r.value) || 0, last_at: r.last_at || 0 });
+  } catch (_) {}
+  try {
+    const { results: signed } = await env.DB.prepare('SELECT uid, nickname FROM users WHERE sign_date=?').bind(day).all();
+    for (const r of signed) {
+      const cur = earnMap.get(r.uid) || { uid: r.uid, nickname: r.nickname, value: 0, last_at: 0 };
+      cur.value += SIGNIN_BONUS;
+      cur.nickname = cur.nickname || r.nickname;
+      earnMap.set(r.uid, cur);
+    }
+  } catch (_) {}
+  const earn = [...earnMap.values()].filter(x => x.value > 0)
+    .sort((a, b) => b.value - a.value || a.last_at - b.last_at).slice(0, 5);
+
+  // 我自己的今日战绩
+  let me = { earn: 0, draw: 0, lucky: 0, sign: 0, gameEarn: 0 };
+  if (validUid(uid)) {
+    try {
+      const signRow = await env.DB.prepare('SELECT sign_date FROM users WHERE uid=?').bind(uid).first();
+      const sign = signRow && signRow.sign_date === day ? SIGNIN_BONUS : 0;
+      const earnRow = await env.DB.prepare(`SELECT COALESCE(SUM(reward),0) v FROM minigame_logs WHERE uid=? AND won=1 AND reward>0 AND ${dayExpr('minigame_logs')}`).bind(uid, day).first();
+      const drawRow = await env.DB.prepare(`SELECT COUNT(*) c FROM draw_logs WHERE uid=? AND ${dayExpr('draw_logs')}`).bind(uid, day).first();
+      const luckyRow = await env.DB.prepare(`SELECT COUNT(*) c FROM draw_logs WHERE uid=? AND star=4 AND ${dayExpr('draw_logs')}`).bind(uid, day).first();
+      me = {
+        earn: (Number(earnRow?.v) || 0) + sign,
+        gameEarn: Number(earnRow?.v) || 0,
+        sign,
+        draw: Number(drawRow?.c) || 0,
+        lucky: Number(luckyRow?.c) || 0
+      };
+    } catch (_) {}
+  }
+
+  return reply({
+    day,
+    earn: pack(earn, 'stones'),
+    draw: pack(draw, '抽'),
+    lucky: pack(lucky, '彩'),
+    me
+  });
 }
 
 // 按卡池取角色：该池定义了某星级则只用该池角色，否则回退全局(global)角色
@@ -611,6 +701,27 @@ async function ensureSchema(env) {
       }
       try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('festival_seeded','1')").run(); } catch (_) {}
     }
+
+    // ===== 一次性数据重置（本次更新专属）=====
+    // 清空所有玩家账号数据 + 卡池（→全部卡池未定）。不动管理员账号/密码、不动角色库。
+    // 依赖 app_meta 标记，仅执行一次；重启/再次部署不会重复清空玩家后来产生的数据。
+    let resetDone = '';
+    try { const row = await env.DB.prepare("SELECT v FROM app_meta WHERE k='data_reset_tag'").first(); resetDone = row ? String(row.v) : ''; } catch (_) {}
+    if (resetDone !== DATA_RESET_TAG) {
+      const resetStmts = [
+        'DELETE FROM users',
+        'DELETE FROM user_pity',
+        'DELETE FROM inventory',
+        'DELETE FROM draw_logs',
+        'DELETE FROM minigame_logs',
+        'DELETE FROM stone_grants',
+        'DELETE FROM pools'
+      ];
+      for (const s of resetStmts) {
+        try { await env.DB.prepare(s).run(); } catch (_) {}
+      }
+      try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('data_reset_tag',?)").bind(DATA_RESET_TAG).run(); } catch (_) {}
+    }
   })().catch(e => { _schemaReady = null; throw e; });
   return _schemaReady;
 }
@@ -627,6 +738,9 @@ async function route(request, env) {
 
   if (pathname.startsWith('/api/')) {
     const { uid } = await ensureUser(request, env);
+
+    // 今日榜单（赚钱/抽卡/欧皇）+ 我的今日战绩
+    if (pathname === '/api/public/leaderboards' && method === 'GET') return publicLeaderboards(env, uid);
 
     if (pathname === '/api/me' && method === 'GET') return reply(await getProfile(env, uid));
     if (pathname === '/api/me' && method === 'POST') {
