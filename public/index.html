@@ -36,8 +36,10 @@ h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
 .pool-card.normal{border-color:rgba(140,195,255,.8);background:linear-gradient(150deg,rgba(26,115,232,.5),rgba(255,255,255,.07) 70%)}
 .pool-card.archive{border-color:rgba(255,201,60,.9);background:linear-gradient(150deg,rgba(255,211,110,.16),rgba(255,255,255,.06) 70%);
  box-shadow:0 0 0 1px rgba(255,224,150,.6),0 8px 26px rgba(255,190,60,.25)}
-.pool-card:hover{transform:translateY(-6px);box-shadow:0 18px 36px rgba(0,0,0,.38),0 0 24px rgba(130,195,255,.4)}
-.pool-card.archive:hover{box-shadow:0 18px 36px rgba(0,0,0,.38),0 0 28px rgba(255,200,90,.55)}
+.pool-card.festival{border-color:#fff;background:linear-gradient(120deg,rgba(255,95,162,.35),rgba(255,211,110,.35),rgba(95,240,214,.35),rgba(255,95,162,.35));background-size:300% 300%;animation:rainbow 4s ease infinite,float 2.2s ease-in-out infinite alternate;
+ box-shadow:0 0 0 1px rgba(255,255,255,.7),0 8px 30px rgba(255,120,190,.5)}
+.pool-card.festival:hover{box-shadow:0 18px 40px rgba(0,0,0,.4),0 0 34px rgba(255,150,210,.8)}
+.corner.fes{background:linear-gradient(90deg,#ff5fa2,#ffd36e,#5ff0d6);color:#3a1030;background-size:200% 200%;animation:rainbow 2s linear infinite}
 .pool-card:active{transform:scale(.985)}
 .pool-card.disabled{cursor:not-allowed;filter:grayscale(.85) brightness(.72);opacity:.68}
 .pool-card.disabled:hover{transform:none;box-shadow:0 8px 24px rgba(0,0,0,.22)}
@@ -45,12 +47,12 @@ h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
 .corner.dim{background:linear-gradient(90deg,#b9b9b9,#8f8f8f);color:#333}
 .pool-name{font-size:20px;font-weight:800;letter-spacing:2px}
 .pool-desc{font-size:11px;opacity:.78;margin-top:5px;line-height:1.6;min-height:34px}
-.ups{display:flex;gap:10px;margin:10px 0 6px}
-.up{width:54px;height:54px;border-radius:12px;position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(180,205,240,.55),rgba(80,120,180,.35));
- border:1.5px solid rgba(255,255,255,.45);display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px;font-size:8px;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
-.up.s4{border-color:#ff8ec4;box-shadow:0 0 12px rgba(255,95,162,.65)}
-.up.s3{border-color:#ffd36e;box-shadow:0 0 9px rgba(255,201,60,.55)}
-.up .badge{position:absolute;top:2px;left:3px;font-size:8px;font-weight:800;background:rgba(0,0,0,.42);border-radius:4px;padding:1px 4px;color:#ffe9a8}
+.ups{display:flex;gap:8px;margin:10px 0 6px;flex-wrap:wrap}
+.up{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:700;color:#fff;
+ background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.4);white-space:nowrap}
+.up.s4{border-color:#ff8ec4;color:#ffd0e8}
+.up.s3{border-color:#ffd36e;color:#ffe9a8}
+.up .badge{font-size:10px;font-weight:800;opacity:.9}
 .remain{font-size:11px;opacity:.88;margin:2px 0 8px}
 .remain b{color:#aef7ec;font-variant-numeric:tabular-nums;letter-spacing:.5px}
 .rates{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
@@ -80,7 +82,16 @@ h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
 .banner .bn{font-size:17px;letter-spacing:4px;font-weight:700}
 .banner .bt{font-size:11px;opacity:.72}
 .banner .bups{display:flex;gap:8px;margin-top:2px}
-.banner .bups .up{width:42px;height:42px}
+.banner .bups .up{font-size:10px;padding:4px 8px}
+#upPicker{background:rgba(255,255,255,.09);border:1px solid rgba(255,211,110,.5);border-radius:12px;padding:10px 12px;margin-bottom:14px}
+#upPicker .pk-title{font-size:11px;letter-spacing:1px;opacity:.9;margin-bottom:8px}
+#upPicker .pk-title b{color:#ffd97a}
+#upPicker .pk-row{display:flex;gap:10px;flex-wrap:wrap}
+#upPicker .pk-opt{flex:1;min-width:120px;border:1.5px solid rgba(255,255,255,.35);border-radius:10px;background:rgba(0,0,0,.22);color:#fff;padding:10px;cursor:pointer;font-size:12px;font-weight:700;text-align:center;transition:transform .15s,box-shadow .15s}
+#upPicker .pk-opt .s{display:block;font-size:10px;opacity:.75;margin-bottom:3px}
+#upPicker .pk-opt:hover{transform:translateY(-2px)}
+#upPicker .pk-opt.on{border-color:#ffd36e;background:linear-gradient(135deg,rgba(255,211,110,.35),rgba(255,95,162,.25));box-shadow:0 0 16px rgba(255,211,110,.5)}
+#upPicker .pk-opt.on::after{content:" ✓ 已选";color:#ffe9a8}
 .info{background:rgba(0,0,0,.22);border-radius:12px;padding:11px 13px;font-size:11px;line-height:1.95;margin-bottom:16px;opacity:.94}
 .info b{color:#ffd97a}
 .btns{display:flex;gap:10px}
@@ -143,7 +154,7 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
 @keyframes ssIn{from{opacity:0;transform:translateY(30px) scale(.86)}to{opacity:1;transform:none}}
 .ss-label{font-size:12px;letter-spacing:8px;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.95);padding-left:8px}
 .ss-card{width:min(58vw,250px);aspect-ratio:3/4.2;border-radius:16px;background:linear-gradient(160deg,#fff,#ffe9f4);border:3px solid #fff;box-shadow:0 0 0 3px rgba(255,120,190,.7),0 0 40px rgba(255,200,220,.85);overflow:hidden;display:flex;flex-direction:column}
-.ss-art{flex:1;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(255,120,190,.22),rgba(110,80,255,.22));font-size:clamp(18px,5.5vw,34px);font-weight:900;color:#b23a72;text-shadow:0 2px 0 #fff;padding:12px;text-align:center;line-height:1.3}
+.ss-art{flex:1;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.35);font-size:clamp(20px,6.5vw,40px);font-weight:900;color:#b23a72;text-shadow:0 1px 0 #fff;padding:14px;text-align:center;line-height:1.35;word-break:break-all}
 .ss-foot{background:linear-gradient(90deg,#fff2f8,#ffe3ef);padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:3px}
 .ss-foot .n{font-size:15px;font-weight:800;color:#7a2b54}
 .ss-foot .s{font-size:13px;color:#d48a00;letter-spacing:-1px}
@@ -198,11 +209,11 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
       <button class="pool-chip" id="chip" onclick="openSwitch()">卡池 ▾</button>
     </div>
     <div class="banner" id="banner">
-      <div class="ph">立绘占位框</div>
       <div class="bn" id="bannerName">招募</div>
       <div class="bt" id="bannerTime">当期卡池</div>
       <div class="bups" id="bannerUps"></div>
     </div>
+    <div id="upPicker" hidden></div>
     <div class="info" id="infoBox"></div>
     <div class="btns">
       <button class="btn" id="b1" onclick="ask(1)">1回招募<small>120 stones</small></button>
@@ -223,13 +234,13 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
 <div id="switch" hidden>
   <div class="box">
     <h3>切换卡池</h3>
-    <p>仅显示当前开启中的卡池（最多 2 个）</p>
+    <p>显示当前开启中的所有卡池</p>
     <div id="switchList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px"></div>
     <button class="b-no" style="width:100%;border:none;border-radius:10px;padding:10px;cursor:pointer" onclick="closeSwitch()">关闭</button>
   </div>
 </div>
 
-<div id="bag" hidden>
+<div id="bag" hidden onclick="if(event.target===this)closeBag()">
   <div class="bag-box">
     <div class="bag-head"><h3>我的背包</h3><button class="mini" onclick="closeBag()">关闭 ✕</button></div>
     <div class="bag-stats" id="bagStats">加载中…</div>
@@ -280,7 +291,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const STARS = {1:'★',2:'★★',3:'★★★',4:'★★★★'};
-let pools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null;
+let pools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null, selectedUp = '';
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1900); }
 function showErr(msg){ const e=$('#errbar'); e.textContent='⚠ '+msg; e.style.display='block'; }
@@ -295,7 +306,14 @@ function todayStr(){ const d=new Date(Date.now()+8*3600000); return d.toISOStrin
 /* ---- 我的背包 ---- */
 let bagItems=[];
 async function openBag(){ $('#bag').hidden=false; await refreshBag(); }
-function closeBag(){ $('#bag').hidden=true; }
+function closeBag(){ $('#bag').hidden=true; bagItems=[]; }
+// ESC 关闭背包（以及确认框、切换卡池层）
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape') return;
+  if(!$('#bag').hidden) closeBag();
+  else if(!$('#switch').hidden) closeSwitch();
+  else if(!$('#confirm').hidden) closeConfirm();
+});
 async function refreshBag(){
   try{
     const d=await api('/api/inventory');
@@ -347,14 +365,16 @@ async function signin(){
 }
 
 function upsHtml(p){
-  return (p.ups||[]).slice(0,2).map(u=>`<div class="up s${u.star}"><span class="badge">${u.star}★UP</span>${u.name}</div>`).join('');
+  return (p.ups||[]).slice(0,2).map(u=>`<span class="up s${u.star}"><span class="badge">${u.star}★UP</span>${esc(u.name||'')}</span>`).join('');
 }
 function activeCard(p){
-  const archive = p.type==='archive';
-  return `<div class="pool-card ${archive?'archive':'normal'}" onclick="enter('${p.id}')">
-    ${archive?'<div class="corner">档案</div>':''}
-    <div class="pool-name">${p.name}</div>
-    <div class="pool-desc">${p.note}</div>
+  const archive = p.type==='archive', fes = p.type==='festival';
+  const cls = fes?'festival':(archive?'archive':'normal');
+  const corner = fes?'<div class="corner fes">周年庆</div>':(archive?'<div class="corner">档案</div>':'');
+  return `<div class="pool-card ${cls}" onclick="enter('${p.id}')">
+    ${corner}
+    <div class="pool-name">${esc(p.name)}</div>
+    <div class="pool-desc">${esc(p.note||'')}</div>
     <div class="ups">${upsHtml(p)}</div>
     <div class="remain">⏳ <b data-end="${p.endAt}">${remainText(p.endAt)}</b></div>
     <div class="rates"><div class="rate">4★ <b>${p.rates.r4}</b></div><div class="rate">3★ <b>${p.rates.r3}</b></div></div>
@@ -369,9 +389,11 @@ function readyCard(type){
     <div class="ready-tag">招募准备中</div><button class="btn" disabled>进入招募</button></div>`;
 }
 function renderHome(){
-  $('#poolList').innerHTML = ['normal','archive'].map(t=>{
-    const p = pools.find(x=>x.type===t); return p ? activeCard(p) : readyCard(t);
-  }).join('');
+  if(pools.length){
+    $('#poolList').innerHTML = pools.map(activeCard).join('');
+  }else{
+    $('#poolList').innerHTML = readyCard('normal')+readyCard('archive');
+  }
   startCountdown();
 }
 function startCountdown(){ clearInterval(cdTimer); cdTimer=setInterval(()=>{
@@ -381,7 +403,21 @@ function startCountdown(){ clearInterval(cdTimer); cdTimer=setInterval(()=>{
 function enter(id){
   const p=pools.find(x=>x.id===id);
   if(!p){ toast('该卡池当前未开放'); return; }
-  cur=p; $('#home').style.display='none'; $('#gacha').style.display='block'; renderGacha(); window.scrollTo(0,0);
+  cur=p;
+  // 档案/周年庆池：默认选中第一个 UP
+  selectedUp = (p.selectUp && p.ups && p.ups.length) ? (p.ups[0].name||'') : '';
+  $('#home').style.display='none'; $('#gacha').style.display='block'; renderGacha(); window.scrollTo(0,0);
+}
+function chooseUp(name){ selectedUp=name; renderUpPicker(); toast('已选择 UP：'+name+'，概率将提升'); }
+function renderUpPicker(){
+  const box=$('#upPicker');
+  if(!cur || !cur.selectUp || !cur.ups || cur.ups.length<2){ box.hidden=true; box.innerHTML=''; return; }
+  box.hidden=false;
+  const opts=cur.ups.slice(0,2).map(u=>{
+    const nm=u.name||'';
+    return `<button type="button" class="pk-opt ${nm===selectedUp?'on':''}" onclick="chooseUp('${esc(nm).replace(/'/g,"\\'")}')"><span class="s">${u.star}★ UP</span>${esc(nm)}</button>`;
+  }).join('');
+  box.innerHTML=`<div class="pk-title">${cur.type==='festival'?'周年庆':'档案'}招募 · <b>从两位 UP 中选一位提升概率</b>（${cur.upRate} 概率定向）</div><div class="pk-row">${opts}</div>`;
 }
 function goHome(){
   if(busy){ toast('演出进行中，暂不可返回'); return; }
@@ -392,22 +428,26 @@ function renderGacha(){
   $('#chip').textContent = cur.name+' ▾';
   $('#bannerName').textContent = cur.name;
   $('#bannerTime').textContent = '当期卡池 · '+remainText(cur.endAt);
-  $('#banner').classList.toggle('archive', cur.type==='archive');
+  $('#banner').classList.toggle('archive', cur.type==='archive'||cur.type==='festival');
   $('#bannerUps').innerHTML = upsHtml(cur);
+  renderUpPicker();
   const pit = me.pity[cur.id] || 0;
+  const isFes = cur.type==='festival';
+  const fesLine = isFes ? `　｜　<b style="color:#ffd97a">周年庆：4★ 概率翻倍</b>` : '';
+  const pickLine = cur.selectUp ? `　｜　已定向 UP：<b>${esc(selectedUp||'—')}</b>` : '';
   $('#infoBox').innerHTML =
-    `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b><br>`+
-    `第 100 抽必出彩，其中 ${cur.upRate} 升为 4★　｜　200 抽天井　｜　十连保底：至少九白一蓝<br>`+
+    `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}<br>`+
+    `第 100 抽必出彩，其中 ${cur.upRate} 升为 4★　｜　200 抽天井　｜　十连保底：至少九白一蓝${pickLine}<br>`+
     `本池距彩保底：<b>${100-pit}</b> 抽　｜　单抽 120 / 十连 1200 stones`;
 }
 function openSwitch(){
   if(busy){ toast('演出进行中，暂不可切换'); return; }
-  $('#switchList').innerHTML = pools.slice(0,2).map(p=>
+  $('#switchList').innerHTML = pools.map(p=>
     `<button class="${p.id===cur.id?'b-ok':'b-no'}" style="border:none;border-radius:10px;padding:11px;cursor:pointer;font-size:13px" onclick="pick('${p.id}')">${p.name}　4★ ${p.rates.r4} / 3★ ${p.rates.r3}</button>`
   ).join('') || '<p style="font-size:12px">暂无可切换的当期卡池</p>';
   $('#switch').hidden=false;
 }
-function pick(id){ cur=pools.find(p=>p.id===id)||cur; closeSwitch(); renderGacha(); toast('已切换至 '+cur.name+'（pity 独立继承）'); }
+function pick(id){ cur=pools.find(p=>p.id===id)||cur; selectedUp=(cur.selectUp&&cur.ups&&cur.ups.length)?(cur.ups[0].name||''):''; closeSwitch(); renderGacha(); toast('已切换至 '+cur.name+'（pity 独立继承）'); }
 function closeSwitch(){ $('#switch').hidden=true; }
 function ask(n){
   if(busy) return;
@@ -424,7 +464,7 @@ async function doDraw(){
   if(busy) return;
   setBusy(true);
   try{
-    const d = await api('/api/gacha/draw',{method:'POST',body:JSON.stringify({poolId:cur.id,count:pending})});
+    const d = await api('/api/gacha/draw',{method:'POST',body:JSON.stringify({poolId:cur.id,count:pending,selectedUp:selectedUp})});
     me = d.profile; renderTop();
     $('#signWho').textContent = me.nickname;
     await play(d.results, d.cost, d);
@@ -488,7 +528,7 @@ async function backPhase(result){
   const g=$('#grid'); g.innerHTML='';
   result.forEach((r,i)=>{
     const d=document.createElement('div'); d.className='card q'+r.star; d.style.animationDelay=(i*0.07)+'s';
-    d.innerHTML=`<div class="inner"><div class="face back"></div><div class="face front"><div class="art">立绘占位<br>${r.name}</div><div class="nm">${r.name}</div><div class="st" style="color:${['','#8a97ad','#4a9eff','#a970ff','#ff5fa2'][r.star]}">${STARS[r.star]}${r.isUp?' UP':''}</div></div></div>`;
+    d.innerHTML=`<div class="inner"><div class="face back"></div><div class="face front"><div class="nm">${esc(r.name)}</div><div class="st" style="color:${['','#8a97ad','#4a9eff','#a970ff','#ff5fa2'][r.star]}">${STARS[r.star]}${r.isUp?' UP':''}</div></div></div>`;
     g.appendChild(d);
   });
   show('grid-layer');

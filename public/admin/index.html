@@ -205,13 +205,13 @@ async function logout(){ await api('/api/admin/logout',{method:'POST',body:'{}'}
 async function loadPools(){
   const d=await api('/api/admin/pools');
   $('#pools').innerHTML=d.pools.map((p,i)=>{
-    const typeTag=p.type==='archive'?'<span class="tag gold">档案</span>':'<span class="tag">普通</span>';
+    const typeTag=p.type==='festival'?'<span class="tag gold">周年庆</span>':(p.type==='archive'?'<span class="tag gold">档案</span>':'<span class="tag">普通</span>');
     return `<div class="pool-item ${p.enabled?'':'off'}" id="pi${i}">
       <h3 style="margin:0 0 12px;font-size:14px">${esc(p.id)} ${typeTag}</h3>
       <div class="grid">
         <div><label>ID（唯一）</label><input id="f${i}_id" value="${esc(p.id)}"></div>
         <div><label>名称</label><input id="f${i}_name" value="${esc(p.name)}"></div>
-        <div><label>类型</label><select id="f${i}_type"><option value="normal" ${p.type==='normal'?'selected':''}>普通招募</option><option value="archive" ${p.type==='archive'?'selected':''}>档案招募</option></select></div>
+        <div><label>类型</label><select id="f${i}_type"><option value="normal" ${p.type==='normal'?'selected':''}>普通招募</option><option value="archive" ${p.type==='archive'?'selected':''}>档案招募</option><option value="festival" ${p.type==='festival'?'selected':''}>周年庆招募</option></select></div>
         <div><label>启用</label><select id="f${i}_enabled"><option value="1" ${p.enabled?'selected':''}>开启</option><option value="0" ${!p.enabled?'selected':''}>关闭</option></select></div>
       </div>
       <div class="grid g2" style="margin-top:10px">

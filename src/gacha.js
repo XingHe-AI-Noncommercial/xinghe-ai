@@ -26,23 +26,34 @@ export function applyTenPullGuarantee(results) {
   return results;
 }
 
-export function roll(pool, count, pity, characters) {
+export function roll(pool, count, pity, characters, selectedUp) {
   const byStar = {};
   for (const c of characters) {
     (byStar[c.star] ||= []).push(c);
   }
   const ups = Array.isArray(pool.ups) ? pool.ups.map(x => x.name) : [];
+  const sel = selectedUp ? String(selectedUp) : '';
+  // 档案/周年庆池：玩家从两个 UP 中选一个，被选中的角色获得 up_rate 概率提升（定向 UP）
+  const boost = Number(pool.up_rate) || 0;
   const out = [];
   let curPity = pity;
   for (let i = 0; i < count; i++) {
     const one = rollOne(pool, curPity);
     curPity = one.pity;
     const poolChars = byStar[one.star] || byStar[1];
-    const ch = poolChars[randInt(poolChars.length)];
+    let ch;
+    const selHit = sel && poolChars.some(c => c.name === sel);
+    if (one.star === 4 && selHit && randInt(PPM) < boost) {
+      // 定向 UP 命中：直接给玩家选中的那个 UP
+      ch = poolChars.find(c => c.name === sel);
+    } else {
+      ch = poolChars[randInt(poolChars.length)];
+    }
     out.push({
       star: one.star,
       name: ch.name,
       isUp: one.star === 4 && ups.includes(ch.name) ? 1 : 0,
+      selectedUp: sel && ch.name === sel ? 1 : 0,
       pityHit: !!one.pityHit
     });
   }

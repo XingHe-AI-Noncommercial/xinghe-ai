@@ -49,7 +49,8 @@ async function ensureUser(request, env) {
     env.DB.prepare('INSERT OR IGNORE INTO users (uid,nickname,stones,total_pulls,sign_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
       .bind(uid, DEFAULT_NICKNAME, DEFAULT_STONES, 0, '', now, now),
     env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(uid, 'normal', 0, now),
-    env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(uid, 'archive', 0, now)
+    env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(uid, 'archive', 0, now),
+    env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(uid, 'festival', 0, now)
   ];
   await env.DB.batch(stmts);
   return { uid };
@@ -60,7 +61,7 @@ async function getProfile(env, uid) {
   const u = results[0];
   if (!u) return null;
   const pityRows = await env.DB.prepare('SELECT pool_type,pity FROM user_pity WHERE uid=?').bind(uid).all();
-  const pity = { normal: 0, archive: 0 };
+  const pity = { normal: 0, archive: 0, festival: 0 };
   for (const r of pityRows.results) pity[r.pool_type] = r.pity;
   let nickname = u.nickname;
   if (!nickname || nickname === '演示玩家' || nickname === 'Player') nickname = DEFAULT_NICKNAME;
@@ -77,10 +78,11 @@ async function publicPools(env) {
   const { results } = await env.DB.prepare(`
     SELECT * FROM pools
     WHERE enabled=1 AND start_at<=? AND end_at>?
-    ORDER BY CASE type WHEN 'normal' THEN 0 ELSE 1 END, id
+    ORDER BY CASE type WHEN 'festival' THEN 0 WHEN 'archive' THEN 1 ELSE 2 END, id
   `).bind(now, now).all();
   const pools = results.map(p => ({
     id: p.id, name: p.name, type: p.type, endAt: p.end_at,
+    selectUp: (p.type === 'archive' || p.type === 'festival') && safeJson(p.ups, []).length >= 2,
     rates: {
       r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
       r1: pct(Math.max(0, PPM - p.r4 - p.r3 - p.r2))
@@ -131,7 +133,13 @@ async function draw(request, env, uid) {
   const characters = await charactersForPool(env, poolId);
   if (!characters.length) return fail('当前卡池没有可用角色，请联系管理员配置', 500);
 
-  const outcome = roll(pool, count, pity, characters);
+  // 档案/周年庆池：玩家从两个 UP 中选一个提升概率；仅接受本池 ups 中的名字
+  let selectedUp = String(b.selectedUp || '').trim().slice(0, 40);
+  const poolUps = Array.isArray(pool.ups_parsed) ? pool.ups_parsed : safeJson(pool.ups, []);
+  const upNames = poolUps.map(x => (typeof x === 'string' ? x : x && x.name)).filter(Boolean);
+  if (!upNames.includes(selectedUp)) selectedUp = '';
+
+  const outcome = roll(pool, count, pity, characters, selectedUp);
 
   const stmts = [
     env.DB.prepare('UPDATE users SET stones=stones-?, total_pulls=total_pulls+?, updated_at=? WHERE uid=?')
@@ -285,7 +293,7 @@ async function adminSavePool(request, env) {
   const id = String(b.id || '').trim();
   const name = String(b.name || '').trim();
   const type = String(b.type || '');
-  if (!id || !name || !['normal', 'archive'].includes(type)) return fail('id/name/type 不合法');
+  if (!id || !name || !['normal', 'archive', 'festival'].includes(type)) return fail('id/name/type 不合法');
   const startAt = Number(b.startAt), endAt = Number(b.endAt);
   if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt) return fail('时间窗不合法');
   const r4 = ppmFromPct(b.r4), r3 = ppmFromPct(b.r3), r2 = ppmFromPct(b.r2);
@@ -329,7 +337,7 @@ async function adminDraws(env, limit) {
 }
 
 /* ================= 管理端：角色自定义（所有池所有星级） ================= */
-const AI_PROMPT = '你是一个卡池角色配置生成器。请只输出一个 JSON 数组，不要输出任何解释文字或 Markdown 代码块。每个元素代表一名角色，字段：name(角色名字符串)、star(星级，只能是1/2/3/4的整数)、is_up(是否UP，只能是0或1)、pool_id(所属卡池ID，global 表示全局角色，或填具体卡池ID如 normal/archive)。示例：[{"name":"星野","star":4,"is_up":1,"pool_id":"archive"},{"name":"白子","star":3,"is_up":0,"pool_id":"global"}]。请根据我随后给出的主题生成 8-20 名角色，覆盖四个星级。';
+const AI_PROMPT = '你是一个卡池角色配置生成器。请只输出一个 JSON 数组，不要输出任何解释文字或 Markdown 代码块。每个元素代表一名角色，字段：name(角色名字符串)、star(星级，只能是1/2/3/4的整数)、is_up(是否UP，只能是0或1)、pool_id(所属卡池ID，global 表示全局角色，或填具体卡池ID如 normal/archive/festival)。示例：[{"name":"星野","star":4,"is_up":1,"pool_id":"archive"},{"name":"白子","star":3,"is_up":0,"pool_id":"global"}]。请根据我随后给出的主题生成 8-20 名角色，覆盖四个星级。';
 
 async function adminCharacters(env, poolId) {
   let results;
@@ -401,7 +409,8 @@ async function adminGrantStones(request, env, admin) {
       env.DB.prepare('INSERT OR IGNORE INTO users (uid,nickname,stones,total_pulls,sign_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
         .bind(targetUid, DEFAULT_NICKNAME, DEFAULT_STONES, 0, '', now, now),
       env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(targetUid, 'normal', 0, now),
-      env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(targetUid, 'archive', 0, now)
+      env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(targetUid, 'archive', 0, now),
+      env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(targetUid, 'festival', 0, now)
     ]);
   }
   await env.DB.prepare('UPDATE users SET stones=stones+?, updated_at=? WHERE uid=?').bind(amount, Date.now(), targetUid).run();
@@ -458,6 +467,12 @@ const SEED_SQL = [
   "INSERT OR IGNORE INTO pools (id, name, type, enabled, start_at, end_at, r4, r3, r2, up_rate, ups, note, created_at, updated_at) VALUES\n  ('normal', CAST(X'e699aee9809ae68b9be58b9f' AS TEXT), 'normal', 1, 0, 4102444800000, 3000, 27000, 370000, 500000,\n   CAST(X'5b7b226e616d65223a22e6a1a3e6a188c2b7e99bb6222c2273746172223a347d2c7b226e616d65223a22e5ada6e7949fc2b7e891b5222c2273746172223a337d5d' AS TEXT), CAST(X'e59fbae7a180e6a682e78e8720c2b720e5bda9e4b8ad2035302520e58d872034e29885' AS TEXT), 0, 0),\n  ('archive', CAST(X'e6a1a3e6a188e68b9be58b9f' AS TEXT), 'archive', 1, 0, 4102444800000, 6000, 40000, 370000, 700000,\n   CAST(X'5b7b226e616d65223a22e6a1a3e6a188c2b7e99bb6222c2273746172223a347d2c7b226e616d65223a22e6a1a3e6a188c2b7e5a3b9222c2273746172223a347d5d' AS TEXT), CAST(X'e6a1a3e6a188e58aa0e6889020c2b72034e298852f33e2988520e6a682e78e87e68f90e9ab98' AS TEXT), 0, 0);",
   "INSERT OR IGNORE INTO admins (id, username, password_hash, created_at) VALUES\n  (1, 'admin', 'pbkdf2$100000$8019eab352008b086765e7b087f56723$182adce78f3f2c3b7555e75e3815000e7d6d78b1f4e27fc4e799644174cc6f25', 0);"
 ];
+// 周年庆/FES 池：独立种子，用单独的 app_meta 标记，保证线上老库升级后也能自动获得。
+// 4★(彩)概率翻倍至 1.2%，双 UP 可选一人定向提升（up_rate 80%），100 抽必出彩、200 抽天井。
+const FESTIVAL_SEED_SQL = [
+  "INSERT OR IGNORE INTO characters (id,name,star,is_up,enabled,pool_id) VALUES\n  (60, CAST(X'E6989FE9878EC2B7E591A8E5B9B4' AS TEXT), 4, 1, 1, 'festival'), (61, CAST(X'E799BDE5AD90C2B7E591A8E5B9B4' AS TEXT), 4, 1, 1, 'festival');",
+  "INSERT OR IGNORE INTO pools (id, name, type, enabled, start_at, end_at, r4, r3, r2, up_rate, ups, note, created_at, updated_at) VALUES\n  ('festival', CAST(X'E591A8E5B9B4E5BA86E68B9BE58B9F' AS TEXT), 'festival', 1, 0, 4102444800000, 12000, 40000, 370000, 800000,\n   CAST(X'5B7B226E616D65223A22E6989FE9878EC2B7E591A8E5B9B4222C2273746172223A347D2C7B226E616D65223A22E799BDE5AD90C2B7E591A8E5B9B4222C2273746172223A347D5D' AS TEXT), CAST(X'E2988534E6A682E78E87E7BFBBE5808D28312E322529C2B7E58F8C5550E58FAFE98089E4B880E4BABAE5AE9AE59091E68F90E58D87C2B7313030E68ABDE5BF85E587BAE5BDA9C2B7323030E68ABDE5A4A9E4BA95' AS TEXT), 0, 0);"
+];
 
 let _schemaReady = null;
 async function ensureSchema(env) {
@@ -484,6 +499,15 @@ async function ensureSchema(env) {
         }
       }
       try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('characters_seeded','1')").run(); } catch (_) {}
+    }
+    // 周年庆/FES 池独立种子：老库升级后自动获得一次；用独立标记保证删除后不复活
+    let fesSeeded = false;
+    try { fesSeeded = !!(await env.DB.prepare("SELECT v FROM app_meta WHERE k='festival_seeded'").first()); } catch (_) {}
+    if (!fesSeeded) {
+      for (const s of FESTIVAL_SEED_SQL) {
+        try { await env.DB.prepare(s).run(); } catch (_) {}
+      }
+      try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('festival_seeded','1')").run(); } catch (_) {}
     }
   })().catch(e => { _schemaReady = null; throw e; });
   return _schemaReady;
