@@ -78,9 +78,9 @@ th{color:#5b6b88;font-weight:600}
   </section>
 
   <section class="card">
-    <h2>最近抽卡流水</h2>
+    <h2>抽卡统计 <span class="subtle">按玩家 + 日期 + 卡池聚合，不再逐条平铺</span></h2>
     <div class="bar"><button class="ghost" onclick="loadDraws()">刷新</button></div>
-    <table><thead><tr><th>ID</th><th>玩家</th><th>卡池</th><th>星级</th><th>角色</th><th>UP</th><th>时间</th></tr></thead><tbody id="draws"></tbody></table>
+    <table><thead><tr><th>玩家</th><th>日期</th><th>卡池</th><th>总抽</th><th>4★</th><th>3★</th><th>2★</th><th>1★</th><th>UP</th><th>最后抽取</th></tr></thead><tbody id="draws"></tbody></table>
   </section>
 
   <section class="card">
@@ -283,8 +283,8 @@ async function addPool(){
   }catch(e){ msg(e.message); }
 }
 async function loadDraws(){
-  const d=await api('/api/admin/draws?limit=100');
-  $('#draws').innerHTML=d.draws.map(r=>`<tr><td>${r.id}</td><td>${esc(r.nickname||r.uid.slice(0,8))}</td><td>${esc(r.pool_id)}</td><td>${r.star}★</td><td>${esc(r.char_name)}</td><td>${r.is_up?'UP':'-'}</td><td>${new Date(r.created_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>`).join('')||'<tr><td colspan="7">暂无记录</td></tr>';
+  const d=await api('/api/admin/draws?limit=200');
+  $('#draws').innerHTML=d.draws.map(r=>`<tr><td>${esc(r.nickname||r.uid.slice(0,8))}</td><td>${esc(r.day)}</td><td>${esc(r.pool_id)}</td><td><b>${r.total}</b></td><td style="color:#c2185b">${r.s4}</td><td style="color:#a970ff">${r.s3}</td><td style="color:#4a9eff">${r.s2}</td><td>${r.s1}</td><td>${r.ups}</td><td>${new Date(r.last_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>`).join('')||'<tr><td colspan="10">暂无记录</td></tr>';
 }
 /* ---- 角色管理 ---- */
 async function loadPoolsIntoSelector(){

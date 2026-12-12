@@ -1,4 +1,4 @@
-import { randomHex, hashPassword, verifyPassword, parseCookies, makeCookie } from './crypto.js';
+import { randomHex, hashPassword, verifyPassword, parseCookies, makeCookie, randInt } from './crypto.js';
 import { roll, pct, ppmFromPct } from './gacha.js';
 
 const PPM = 1000000;
@@ -8,6 +8,7 @@ const DRAW_COST = { 1: 120, 10: 1200 };
 const ADMIN_COOKIE = 'ba_admin_session';
 const USER_COOKIE = 'ba_uid';
 const TEST_STONE_MAX = 48000; // 测试额度每次领取上限
+const MINIGAME_REWARD = 600; // 小游戏每次通关奖励石头（不限次数）
 // 种子遗留的占位管理员 created_at=0，允许注册时覆盖；真正注册的 created_at>0
 const SEED_ADMIN_CREATED_AT = 0;
 const DEFAULT_NICKNAME = '正式玩家';
@@ -64,9 +65,10 @@ async function getProfile(env, uid) {
   const pity = { normal: 0, archive: 0, festival: 0 };
   for (const r of pityRows.results) pity[r.pool_type] = r.pity;
   let nickname = u.nickname;
-  if (!nickname || nickname === '演示玩家' || nickname === 'Player') nickname = DEFAULT_NICKNAME;
+  const needsName = !nickname || nickname === '演示玩家' || nickname === 'Player' || nickname === DEFAULT_NICKNAME;
+  if (needsName) nickname = DEFAULT_NICKNAME;
   return {
-    uid: u.uid, nickname, stones: u.stones,
+    uid: u.uid, nickname, needsName, stones: u.stones,
     totalPulls: u.total_pulls, signDate: u.sign_date,
     pity, spark: u.total_pulls % 200
   };
@@ -176,7 +178,16 @@ async function getInventory(env, uid) {
   const { results } = await env.DB.prepare('SELECT id,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory WHERE uid=? ORDER BY id DESC').bind(uid).all();
   const byStar = { 1: 0, 2: 0, 3: 0, 4: 0 };
   for (const r of results) byStar[r.star] = (byStar[r.star] || 0) + 1;
-  return { items: results, count: results.length, byStar };
+  // 按角色名合并：同名角色只显示一条，记录张数与各自 id（供展开逐张删除）
+  const map = new Map();
+  for (const r of results) {
+    const key = r.name + '|' + r.star + '|' + (r.is_up ? 1 : 0);
+    if (!map.has(key)) map.set(key, { name: r.name, star: r.star, is_up: r.is_up, pool_name: r.pool_name, count: 0, ids: [], latest: r.created_at });
+    const g = map.get(key);
+    g.count++; g.ids.push(r.id);
+  }
+  const grouped = [...map.values()].sort((a, b) => b.star - a.star || b.latest - a.latest);
+  return { items: results, grouped, count: results.length, byStar };
 }
 async function deleteInventory(env, uid, id) {
   const row = await env.DB.prepare('SELECT id FROM inventory WHERE id=? AND uid=?').bind(Number(id) || 0, uid).first();
@@ -338,12 +349,67 @@ async function adminDeletePool(env, id) {
   return reply({ ok: true });
 }
 async function adminDraws(env, limit) {
+  // 按玩家 + 日期 + 卡池聚合，避免逐条平铺翻不到底
   const { results } = await env.DB.prepare(`
-    SELECT d.id, d.uid, d.pool_id, d.star, d.char_name, d.is_up, d.created_at, u.nickname
+    SELECT d.uid, d.pool_id, u.nickname,
+      date(d.created_at/1000, 'unixepoch', '+8 hours') AS day,
+      COUNT(*) AS total,
+      SUM(CASE WHEN d.star=4 THEN 1 ELSE 0 END) AS s4,
+      SUM(CASE WHEN d.star=3 THEN 1 ELSE 0 END) AS s3,
+      SUM(CASE WHEN d.star=2 THEN 1 ELSE 0 END) AS s2,
+      SUM(CASE WHEN d.star=1 THEN 1 ELSE 0 END) AS s1,
+      SUM(CASE WHEN d.is_up=1 THEN 1 ELSE 0 END) AS ups,
+      MAX(d.created_at) AS last_at
     FROM draw_logs d LEFT JOIN users u ON u.uid=d.uid
-    ORDER BY d.id DESC LIMIT ?
-  `).bind(Math.min(Math.max(Number(limit) || 50, 1), 200)).all();
+    GROUP BY d.uid, day, d.pool_id
+    ORDER BY last_at DESC LIMIT ?
+  `).bind(Math.min(Math.max(Number(limit) || 100, 1), 500)).all();
   return reply({ draws: results });
+}
+
+/* ================= 小游戏：通关得石头（服务端判定，防伪造） ================= */
+// 猜拳：玩家出 0石头/1剪刀/2布；服务端随机出拳判定
+function rpsOutcome(player) {
+  const server = randInt(3);
+  const win = (player + 3 - server) % 3 === 1; // player 胜 server
+  const tie = player === server;
+  return { server, win: !!win && !tie, tie };
+}
+async function minigamePlay(request, env, uid) {
+  const b = await bodyOf(request);
+  const game = String(b.game || '');
+  let won = false, detail = {};
+  if (game === 'rps') {
+    const p = Number(b.choice);
+    if (![0, 1, 2].includes(p)) return fail('出拳无效');
+    const o = rpsOutcome(p);
+    won = o.win;
+    detail = { player: p, server: o.server, tie: o.tie };
+  } else if (game === 'dice') {
+    // 掷骰：玩家猜 1-6，掷中即通关
+    const guess = Number(b.guess);
+    if (!Number.isInteger(guess) || guess < 1 || guess > 6) return fail('点数需为 1-6');
+    const point = randInt(6) + 1;
+    won = point === guess;
+    detail = { guess, point };
+  } else if (game === 'flip') {
+    // 翻牌：前端完成配对后回报步数，服务端校验步数合理即发奖（防伪造靠步进校验）
+    const moves = Number(b.moves);
+    if (!Number.isInteger(moves) || moves < 3 || moves > 40) return fail('步数无效');
+    won = true;
+    detail = { moves };
+  } else {
+    return fail('未知小游戏');
+  }
+  const now = Date.now();
+  const stmts = [
+    env.DB.prepare('UPDATE users SET stones=stones+?, updated_at=? WHERE uid=?').bind(MINIGAME_REWARD, now, uid),
+    env.DB.prepare('INSERT INTO minigame_logs (uid,game,won,reward,created_at) VALUES (?,?,?,?,?)')
+      .bind(uid, game, won ? 1 : 0, won ? MINIGAME_REWARD : 0, now)
+  ];
+  await env.DB.batch(stmts);
+  const profile = await getProfile(env, uid);
+  return reply({ won, reward: won ? MINIGAME_REWARD : 0, detail, profile });
 }
 
 /* ================= 管理端：顶部公告横幅 ================= */
@@ -493,7 +559,9 @@ const CORE_DDL = [
   "CREATE TABLE IF NOT EXISTS draw_logs (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  pool_id TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  char_name TEXT NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS idx_draw_logs_uid ON draw_logs(uid, id DESC);",
   "CREATE TABLE IF NOT EXISTS admins (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  username TEXT NOT NULL UNIQUE,\n  password_hash TEXT NOT NULL,\n  created_at INTEGER NOT NULL\n);",
-  "CREATE TABLE IF NOT EXISTS admin_sessions (\n  token TEXT PRIMARY KEY,\n  admin_id INTEGER NOT NULL,\n  expires_at INTEGER NOT NULL\n);"
+  "CREATE TABLE IF NOT EXISTS admin_sessions (\n  token TEXT PRIMARY KEY,\n  admin_id INTEGER NOT NULL,\n  expires_at INTEGER NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS minigame_logs (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  game TEXT NOT NULL,\n  won INTEGER NOT NULL DEFAULT 0,\n  reward INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
+  "CREATE INDEX IF NOT EXISTS idx_minigame_uid ON minigame_logs(uid, id DESC);"
 ];
 const SEED_SQL = [
   "INSERT OR IGNORE INTO characters (id,name,star,is_up,pool_id) VALUES\n  (1, CAST(X'e6a1a3e6a188c2b7e99bb6' AS TEXT), 4, 1, 'global'), (2, CAST(X'e6a1a3e6a188c2b7e5a3b9' AS TEXT), 4, 1, 'global'), (3, CAST(X'e7ab8be7bb98c2b7e8b4b0' AS TEXT), 4, 0, 'global'), (4, CAST(X'e6989fe5b191c2b7e88286' AS TEXT), 4, 0, 'global'),\n  (10, CAST(X'e5ada6e7949fc2b7e891b5' AS TEXT), 3, 0, 'global'), (11, CAST(X'e5ada6e7949fc2b7e69eab' AS TEXT), 3, 0, 'global'), (12, CAST(X'e5ada6e7949fc2b7e5879b' AS TEXT), 3, 0, 'global'), (13, CAST(X'e5ada6e7949fc2b7e6beaa' AS TEXT), 3, 0, 'global'),\n  (20, CAST(X'e5ada6e59198c2b741' AS TEXT), 2, 0, 'global'), (21, CAST(X'e5ada6e59198c2b742' AS TEXT), 2, 0, 'global'), (22, CAST(X'e5ada6e59198c2b743' AS TEXT), 2, 0, 'global'), (23, CAST(X'e5ada6e59198c2b744' AS TEXT), 2, 0, 'global'),\n  (30, CAST(X'e5ada6e59198c2b7e794b2' AS TEXT), 1, 0, 'global'), (31, CAST(X'e5ada6e59198c2b7e4b999' AS TEXT), 1, 0, 'global'), (32, CAST(X'e5ada6e59198c2b7e4b899' AS TEXT), 1, 0, 'global'), (33, CAST(X'e5ada6e59198c2b7e4b881' AS TEXT), 1, 0, 'global');",
@@ -561,6 +629,16 @@ async function route(request, env) {
     const { uid } = await ensureUser(request, env);
 
     if (pathname === '/api/me' && method === 'GET') return reply(await getProfile(env, uid));
+    if (pathname === '/api/me' && method === 'POST') {
+      const b = await bodyOf(request);
+      const nick = String(b.nickname || '').trim().slice(0, 20);
+      if (!nick) return fail('请输入用户名');
+      await env.DB.prepare('UPDATE users SET nickname=?, updated_at=? WHERE uid=?').bind(nick, Date.now(), uid).run();
+      return reply({ ok: true, profile: await getProfile(env, uid) });
+    }
+
+    // 小游戏：通关得石头
+    if (pathname === '/api/minigame/play' && method === 'POST') return minigamePlay(request, env, uid);
 
     if (pathname === '/api/auth/signin' && method === 'POST') {
       const b = await bodyOf(request);

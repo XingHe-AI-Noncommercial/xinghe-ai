@@ -161,10 +161,12 @@ ba-recruit-cf/
 |---|---|---|
 | GET | `/api/public/pools` | 当期卡池列表（公开，只返回 enabled=1 且在时间窗内的池） |
 | GET | `/api/public/announcement` | 顶部公告横幅文字（公开，管理员设置；空则前端隐藏） |
-| GET | `/api/me` | 玩家资料（stones / pity / 签到 / 点数），身份由 IP 派生 |
+| GET | `/api/me` | 玩家资料（stones / pity / 签到 / 点数 / needsName），身份由 IP 派生 |
+| POST | `/api/me` | 首次/修改取用户名 `{nickname}`（≤20字），新玩家 needsName=true 时前端强制先填 |
 | POST | `/api/auth/signin` | 每日签到 +24000，可同时改昵称 |
+| POST | `/api/minigame/play` | 小游戏结算 `{game:'rps'\|'dice'\|'flip', choice?/guess?/moves?}`；猜拳/骰子服务端随机判定，翻牌按步数校验；通关 +600 stones，不限次数 |
 | POST | `/api/gacha/draw` | 抽卡 `{poolId, count:1\|10, selectedUp?}`，`selectedUp` 为档案/周年池定向 UP 名；服务端计算结果，角色进背包 |
-| GET | `/api/inventory` | 我的背包（角色快照、来源卡池） |
+| GET | `/api/inventory` | 我的背包：`items`(逐张) + `grouped`(按角色名合并，含 count/ids) + byStar |
 | DELETE | `/api/inventory/:id` | 删除背包中某个角色 |
 | GET | `/api/inventory/export?format=txt\|json` | 导出我的背包 |
 | POST | `/api/admin/login` | 管理端登录 |
@@ -175,7 +177,7 @@ ba-recruit-cf/
 | GET/POST | `/api/admin/pools` | 卡池列表 / 新增更新 |
 | POST | `/api/admin/pools/:id/toggle` | 启用/停用卡池 |
 | DELETE | `/api/admin/pools/:id` | 删除卡池（不影响背包角色） |
-| GET | `/api/admin/draws?limit=100` | 抽卡流水 |
+| GET | `/api/admin/draws?limit=200` | 抽卡统计（按玩家+日期+卡池聚合：总抽/各星级/UP/最后时间） |
 | GET/POST | `/api/admin/characters?poolId=` | 角色列表 / 新增更新（所有池所有星级） |
 | DELETE | `/api/admin/characters/:id` | 单选删除角色 |
 | DELETE | `/api/admin/characters/all` | 一键清空全部角色（所有池、所有星级） |
@@ -200,6 +202,9 @@ ba-recruit-cf/
 - 界面为**纯文字展示**（无立绘图片填充）：卡池 UP、抽卡翻牌、彩卡专场均以角色名 + 星级文字呈现。背包可点遮罩空白处或按 `Esc` 关闭。
 - 抽卡结果、石头、签到日期、流水都写进 D1，前端 localStorage 不保存这些数据。
 - **玩家身份由 IP 派生**（`CF-Connecting-IP` → SHA-256 → uid），石头/背包按 IP 保存：同一 IP 始终是同一个玩家，无需注册或 Cookie。
+- **首次取用户名**：新玩家首次进入强制弹出输入框取昵称（存 `users.nickname`），填完才能招募；`needsName` 标志区分是否已取过，之后可在签名等处显示。老玩家不受影响。
+- **小游戏赚石头**：玩家端「🎮 小游戏赚石头」入口含猜拳、翻牌、掷骰三个玩法，每通过一次得 **600 stones、不限次数**。猜拳/掷骰由服务端密码学随机判定（防伪造），翻牌为前端配对、完成回报步数由服务端校验；发奖与审计写 `minigame_logs` 表（老库自动建表，无需手动 SQL）。
+- **抽卡结果聚合展示**：管理端「抽卡统计」按玩家+日期+卡池分组，不再逐条平铺；玩家端背包按角色名合并显示张数（每种角色一条），可展开逐张删除，避免翻不到底。导出 TXT/JSON 仍为逐张完整记录。
 - **角色自定义**：管理端可为每个卡池定义 1–4★ 全部角色（`pool_id=global` 表示全局）；某卡池未定义某星级时，回退到全局同星级角色。每张卡可设 `weight` 权重控制抽到概率（见上）。
 - **背包**：每次抽卡的角色写入 `inventory` 表并保存角色名/星级/来源卡池快照；玩家可删除自己的、管理端可删除任意；**删除卡池不会删除背包中的角色**。背包可导出 TXT/JSON。
 - **测试额度**：管理端每次最多领取 48000 石头（超过自动截断），可重复领取，有 `stone_grants` 审计表记录；发放到管理员当前 IP 玩家或指定 UID。

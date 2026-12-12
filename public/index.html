@@ -106,6 +106,37 @@ h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
 .box .row{display:flex;gap:10px}
 .box .row button{flex:1;border:none;border-radius:10px;padding:11px;font-size:14px;font-weight:700;cursor:pointer}
 .b-ok{background:var(--blue);color:#fff}.b-no{background:#e3e8f2;color:#42557a}
+/* 首次取用户名 */
+#nameGate{position:fixed;inset:0;z-index:120;background:rgba(4,12,30,.94);display:flex;align-items:center;justify-content:center;padding:20px}
+#nameGate[hidden]{display:none}
+.ng-box{width:100%;max-width:340px;background:#f7f8fc;color:#172a4a;border-radius:18px;padding:24px 20px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.ng-box h3{margin:0 0 6px;font-size:18px;letter-spacing:2px}
+.ng-box p{font-size:12px;color:#5b6b88;margin:0 0 16px;line-height:1.7}
+.ng-box input{width:100%;border:1.5px solid #c9d4e6;border-radius:10px;padding:12px;font-size:15px;text-align:center;color:#172a4a;background:#fff}
+.ng-box input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(26,115,232,.15)}
+.ng-box button{width:100%;border:none;border-radius:10px;padding:12px;margin-top:14px;background:var(--blue);color:#fff;font-size:15px;font-weight:800;letter-spacing:2px;cursor:pointer}
+/* 小游戏 */
+.mg-entry{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+#mini{z-index:80}
+.mg-box{max-width:520px}
+.mg-tabs{display:flex;gap:8px;margin-bottom:16px}
+.mg-tabs button{flex:1;border:1.5px solid #dbe3f0;border-radius:9px;padding:9px 4px;background:#fff;color:#5b6b88;font-size:12px;font-weight:700;cursor:pointer}
+.mg-tabs button.on{border-color:var(--blue);background:var(--blue);color:#fff}
+.mg-stage{background:#eef3fb;border-radius:12px;padding:16px;text-align:center;min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.mg-msg{font-size:13px;color:#42557a;line-height:1.7;min-height:20px}
+.mg-msg b{color:var(--blue)}
+.mg-msg .win{color:#0a9d5a}.mg-msg .lose{color:#c2185b}
+.mg-choices{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.mg-choices button{border:1.5px solid #c9d4e6;border-radius:10px;background:#fff;color:#172a4a;font-size:22px;width:62px;height:62px;cursor:pointer;transition:transform .12s}
+.mg-choices button:hover{transform:translateY(-3px)}
+.mg-choices button:disabled{opacity:.5;cursor:default;transform:none}
+.mg-dice{font-size:64px;line-height:1}
+.mg-flip-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:320px}
+.mg-card{aspect-ratio:1;border-radius:9px;background:linear-gradient(135deg,#1a73e8,#5b9dff);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;user-select:none;box-shadow:0 3px 8px rgba(0,0,0,.18)}
+.mg-card.flipped,.mg-card.matched{background:#fff;color:#172a4a;border:1.5px solid #c9d4e6}
+.mg-card.matched{background:#e6f7ee;border-color:#0a9d5a;color:#0a9d5a}
+.mg-reward{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.6);z-index:130;background:linear-gradient(135deg,#ffd36e,#ff9d5c);color:#4a2a00;font-size:28px;font-weight:900;padding:20px 34px;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
+.mg-reward.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #stage{position:fixed;inset:0;z-index:70;background:rgba(3,9,24,.97);overflow:hidden}
 .layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
 #black{font-size:12px;letter-spacing:4px;opacity:.7;animation:fadein .4s}
@@ -200,6 +231,11 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
 .bag-item .m{font-size:10px;color:#7a89a5;margin-top:2px}
 .bag-item .star{letter-spacing:-1px}
 .bag-item .del{border:none;background:#fde8e8;color:#b02020;border-radius:8px;padding:5px 8px;font-size:11px;cursor:pointer;white-space:nowrap}
+.bag-detail{grid-column:1/-1;background:#f0f4fb;border-radius:9px;padding:6px 10px;margin-top:-4px}
+.bag-detail[hidden]{display:none}
+.bag-sub{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#5b6b88;padding:5px 2px;border-bottom:1px dashed #dbe3f0}
+.bag-sub:last-child{border-bottom:none}
+.exp-hint{color:var(--blue)}
 .bag-foot{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .bag-foot button{flex:1;border:none;border-radius:9px;padding:9px;font-size:12px;font-weight:700;cursor:pointer}
 .bag-foot .b-ok{background:#1a73e8;color:#fff}
@@ -212,6 +248,17 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
 </head>
 <body>
 <div id="errbar"></div>
+
+<!-- 首次进入：取用户名 -->
+<div id="nameGate" hidden>
+  <div class="ng-box">
+    <h3>欢迎来到招募</h3>
+    <p>请先为自己取一个名字<br>将用于招募签名与记录显示</p>
+    <input id="ngInput" maxlength="20" placeholder="输入你的用户名" autocomplete="off">
+    <button onclick="saveName()">确定，开始招募</button>
+  </div>
+</div>
+
 <div class="wrap">
   <div id="annBar" hidden><span class="annIcon">公告</span><span id="annText"></span></div>
   <div id="top">
@@ -223,7 +270,7 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
     <h1 class="title">招募</h1>
     <p class="sub">选择你的招募方式</p>
     <div id="poolList"><p style="opacity:.7;font-size:13px">正在获取当期卡池…</p></div>
-    <div class="foot-links"><span onclick="openBag()">我的背包</span><span onclick="toast('概率详情由服务端下发')">概率详情</span><span id="sparkTxt">招募点数 0 / 200</span></div>
+    <div class="foot-links"><span onclick="openBag()">我的背包</span><span class="mg-entry" onclick="openMini()">🎮 小游戏赚石头</span><span onclick="toast('概率详情由服务端下发')">概率详情</span><span id="sparkTxt">招募点数 0 / 200</span></div>
   </div>
 
   <div id="gacha">
@@ -275,6 +322,21 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
     </div>
   </div>
 </div>
+
+<div id="mini" class="modal" hidden onclick="if(event.target===this)closeMini()">
+  <div class="box mg-box">
+    <h3>🎮 小游戏 · 赚石头</h3>
+    <p style="font-size:11px;margin-bottom:12px">每通过一次获得 <b style="color:#0a9d5a">600 stones</b>，不限次数</p>
+    <div class="mg-tabs">
+      <button class="on" data-g="rps" onclick="mgSwitch('rps')">✊ 猜拳</button>
+      <button data-g="flip" onclick="mgSwitch('flip')">🃏 翻牌</button>
+      <button data-g="dice" onclick="mgSwitch('dice')">🎲 掷骰</button>
+    </div>
+    <div class="mg-stage" id="mgStage"></div>
+    <div class="row" style="margin-top:14px"><button class="mini" style="width:100%" onclick="closeMini()">关闭 ✕</button></div>
+  </div>
+</div>
+<div id="mgReward" class="mg-reward">+600 stones</div>
 
 <div id="stage" hidden>
   <div class="layer" id="black" hidden>正在连接……</div>
@@ -340,13 +402,14 @@ async function api(path, opts={}){
 function todayStr(){ const d=new Date(Date.now()+8*3600000); return d.toISOString().slice(0,10); }
 
 /* ---- 我的背包 ---- */
-let bagItems=[];
+let bagItems=[], bagGroups=[];
 async function openBag(){ $('#bag').hidden=false; await refreshBag(); }
-function closeBag(){ $('#bag').hidden=true; bagItems=[]; }
+function closeBag(){ $('#bag').hidden=true; bagItems=[]; bagGroups=[]; }
 // ESC 关闭背包（以及确认框、切换卡池层）
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape') return;
   if(!$('#bag').hidden) closeBag();
+  else if(!$('#mini').hidden) closeMini();
   else if(!$('#switch').hidden) closeSwitch();
   else if(!$('#confirm').hidden) closeConfirm();
 });
@@ -354,14 +417,32 @@ async function refreshBag(){
   try{
     const d=await api('/api/inventory');
     bagItems=d.items||[];
+    bagGroups=d.grouped||[];
     const b=d.byStar||{};
-    $('#bagStats').textContent=`共 ${d.count} 张　★4×${b[4]||0} ★3×${b[3]||0} ★2×${b[2]||0} ★1×${b[1]||0}`;
-    $('#bagList').innerHTML=bagItems.map(r=>
-      `<div class="bag-item"><div><div class="n">${esc(r.name)}${r.is_up?' <span style="color:#c2185b">UP</span>':''}</div>`+
-      `<div class="m"><span class="star" style="color:${['','#8a97ad','#4a9eff','#a970ff','#c2185b'][r.star]}">${STARS[r.star]}</span> · ${esc(r.pool_name||r.pool_id)}</div></div>`+
-      `<button class="del" onclick="delBagItem(${r.id})">删除</button></div>`
+    $('#bagStats').textContent=`共 ${d.count} 张 · ${bagGroups.length} 种角色　★4×${b[4]||0} ★3×${b[3]||0} ★2×${b[2]||0} ★1×${b[1]||0}`;
+    // 按角色名合并显示：每种角色一条，显示张数；点"展开"可逐张删除
+    $('#bagList').innerHTML=bagGroups.map((g,i)=>
+      `<div class="bag-item"><div onclick="toggleBagGroup(${i})" style="cursor:pointer;flex:1;min-width:0">`+
+      `<div class="n">${esc(g.name)}${g.is_up?' <span style="color:#c2185b">UP</span>':''} <span style="color:#0a9d5a;font-size:11px">×${g.count}</span></div>`+
+      `<div class="m"><span class="star" style="color:${['','#8a97ad','#4a9eff','#a970ff','#c2185b'][g.star]}">${STARS[g.star]}</span> · ${esc(g.pool_name||'')} · <span class="exp-hint">展开 ▾</span></div></div>`+
+      `<button class="del" onclick="toggleBagGroup(${i})">管理</button></div>`+
+      `<div class="bag-detail" id="bgd${i}" hidden></div>`
     ).join('')||'<div style="grid-column:1/-1;text-align:center;color:#7a89a5;padding:30px 0">背包还是空的，去抽卡吧</div>';
   }catch(e){ toast(e.message); }
+}
+function toggleBagGroup(i){
+  const box=$('#bgd'+i); if(!box) return;
+  const open=box.hidden;
+  document.querySelectorAll('.bag-detail').forEach(x=>x.hidden=true);
+  box.hidden=!open;
+  if(!open) return;
+  const g=bagGroups[i];
+  // 该角色的所有单张 id：从 items 中按 名字+星级+UP 匹配
+  const ids=bagItems.filter(r=>r.name===g.name&&r.star===g.star&&!!r.is_up===!!g.is_up);
+  box.innerHTML=ids.map(r=>
+    `<div class="bag-sub"><span>${esc(r.name)} · ${new Date(r.created_at+8*3600000).toISOString().slice(0,16).replace('T',' ')}</span>`+
+    `<button class="del" onclick="delBagItem(${r.id})">删除</button></div>`
+  ).join('');
 }
 async function delBagItem(id){
   if(!confirm('确定删除这张角色卡？删除后不可恢复。')) return;
@@ -655,10 +736,116 @@ async function loadAnnouncement(){
   }catch(_){ $('#annBar').hidden=true; }
 }
 
+/* ---- 首次取用户名 ---- */
+async function saveName(){
+  const v=$('#ngInput').value.trim();
+  if(!v){ toast('请输入用户名'); $('#ngInput').focus(); return; }
+  try{
+    const d=await api('/api/me',{method:'POST',body:JSON.stringify({nickname:v})});
+    me=d.profile; $('#nameGate').hidden=true; renderTop();
+    toast('欢迎，'+me.nickname+'！');
+    if(me.signDate!==todayStr()) setTimeout(()=>toast('每日签到已就绪，点右上角领取 24000 stones'),600);
+  }catch(e){ toast(e.message); }
+}
+$('#ngInput').addEventListener('keydown',e=>{ if(e.key==='Enter') saveName(); });
+
+/* ---- 小游戏：猜拳 / 翻牌 / 掷骰 ---- */
+let mgGame='rps', mgBusy=false;
+const RPS=['✊ 石头','✌️ 剪刀','🖐️ 布'];
+function openMini(){ if(!me||me.needsName){ $('#nameGate').hidden=false; return; } $('#mini').hidden=false; mgSwitch('rps'); }
+function closeMini(){ $('#mini').hidden=true; }
+function mgSwitch(g){
+  mgGame=g;
+  document.querySelectorAll('.mg-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
+  const st=$('#mgStage');
+  if(g==='rps'){
+    st.innerHTML=`<div class="mg-msg">选一个，赢了得 <b>600 stones</b></div><div class="mg-choices">`+
+      [0,1,2].map(i=>`<button onclick="mgRps(${i})" title="${RPS[i]}">${RPS[i].split(' ')[0]}</button>`).join('')+`</div><div class="mg-msg" id="mgResult">我出石头 / 剪刀 / 布，和你比～</div>`;
+  }else if(g==='dice'){
+    st.innerHTML=`<div class="mg-msg">选一个点数（1-6），掷中得 <b>600 stones</b></div><div class="mg-choices" style="gap:6px">`+
+      [1,2,3,4,5,6].map(i=>`<button style="font-size:17px;width:44px;height:44px" onclick="mgDice(${i})">${i}</button>`).join('')+`</div><div class="mg-dice" id="mgDiceFace">🎲</div><div class="mg-msg" id="mgResult">选个点数开始</div>`;
+  }else if(g==='flip'){
+    mgFlipInit();
+  }
+}
+async function mgReward(){
+  const e=$('#mgReward'); e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1200);
+}
+async function mgApply(d){
+  me=d.profile; renderTop(); await mgReward();
+}
+async function mgRps(p){
+  if(mgBusy) return; mgBusy=true;
+  try{
+    const d=await api('/api/minigame/play',{method:'POST',body:JSON.stringify({game:'rps',choice:p})});
+    const r=d.detail||{};
+    $('#mgResult').innerHTML=`你出 ${RPS[p].split(' ')[0]}　我出 ${RPS[r.server].split(' ')[0]}　`+
+      (r.tie?'<b>平局</b>':(d.won?'<b class="win">你赢了！+600 stones</b>':'<b class="lose">我赢了，再来一次</b>'));
+    if(d.won) await mgApply(d);
+  }catch(e){ toast(e.message); }
+  finally{ mgBusy=false; }
+}
+async function mgDice(guess){
+  if(mgBusy) return; mgBusy=true;
+  try{
+    const d=await api('/api/minigame/play',{method:'POST',body:JSON.stringify({game:'dice',guess})});
+    const r=d.detail||{};
+    $('#mgDiceFace').textContent=['','⚀','⚁','⚂','⚃','⚄','⚅'][r.point]||'🎲';
+    $('#mgResult').innerHTML=`你猜 ${guess}　掷出 ${r.point}　`+
+      (d.won?'<b class="win">猜中了！+600 stones</b>':'<b class="lose">没中，再来一次</b>');
+    if(d.won) await mgApply(d);
+  }catch(e){ toast(e.message); }
+  finally{ mgBusy=false; }
+}
+/* 翻牌：4对8张，全部配对成功即通关 */
+let flipState={};
+function mgFlipInit(){
+  const emojis=['🌸','⭐','🍀','🎀'];
+  const deck=[...emojis,...emojis].sort(()=>Math.random()-.5);
+  flipState={deck,flipped:[],matched:new Set(),moves:0,busy:false,first:null,lock:false};
+  const st=$('#mgStage');
+  st.innerHTML=`<div class="mg-msg">翻开卡片，配对成功得 <b>600 stones</b></div>`+
+    `<div class="mg-flip-grid">`+deck.map((_,i)=>`<div class="mg-card" id="fc${i}" onclick="mgFlip(${i})">?</div>`).join('')+`</div>`+
+    `<div class="mg-msg" id="mgResult">已翻 0 对　步数 0</div>`;
+}
+function mgFlip(i){
+  const s=flipState;
+  if(s.busy||s.lock||s.matched.has(i)||s.flipped.includes(i)) return;
+  const card=$('#fc'+i); card.textContent=s.deck[i]; card.classList.add('flipped'); s.flipped.push(i);
+  if(s.flipped.length===2){
+    s.moves++; s.busy=true;
+    const [a,b]=s.flipped;
+    if(s.deck[a]===s.deck[b]){
+      setTimeout(()=>{ $('#fc'+a).classList.add('matched'); $('#fc'+b).classList.add('matched');
+        s.matched.add(a); s.matched.add(b); s.flipped=[]; s.busy=false;
+        $('#mgResult').textContent=`已翻 ${s.matched.size/2} / 4 对　步数 ${s.moves}`;
+        if(s.matched.size===8) mgFlipWin();
+      },420);
+    }else{
+      s.lock=true;
+      setTimeout(()=>{ $('#fc'+a).textContent='?'; $('#fc'+b).textContent='?';
+        $('#fc'+a).classList.remove('flipped'); $('#fc'+b).classList.remove('flipped');
+        s.flipped=[]; s.busy=false; s.lock=false;
+        $('#mgResult').textContent=`已翻 ${s.matched.size/2} / 4 对　步数 ${s.moves}`;
+      },800);
+    }
+  }
+}
+async function mgFlipWin(){
+  if(flipState.claimed) return; flipState.claimed=true;
+  try{
+    const d=await api('/api/minigame/play',{method:'POST',body:JSON.stringify({game:'flip',moves:flipState.moves})});
+    $('#mgResult').innerHTML=`<b class="win">全部配对！+600 stones</b>`;
+    await mgApply(d);
+    setTimeout(()=>{ if(!$('#mini').hidden) mgFlipInit(); },1400);
+  }catch(e){ toast(e.message); }
+}
+
 (async function init(){
   try{
     const [profile, data] = await Promise.all([api('/api/me'), api('/api/public/pools'), loadAnnouncement()]);
     me=profile; pools=data.pools; renderTop(); renderHome();
+    if(me.needsName){ $('#nameGate').hidden=false; setTimeout(()=>$('#ngInput').focus(),300); return; }
     if(me.signDate!==todayStr()) setTimeout(()=>toast('每日签到已就绪，点右上角领取 24000 stones'),500);
   }catch(e){ showErr('初始化失败：'+e.message); }
 })();
