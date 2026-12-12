@@ -61,6 +61,13 @@ th{color:#5b6b88;font-weight:600}
 <main id="main" style="display:none">
   <div id="msg"></div>
 
+  <section class="card" style="border:1px solid #f0d9a0;background:linear-gradient(180deg,#fffdf7,#fff)">
+    <h2>顶部公告横幅 <span class="subtle">显示在玩家端页面最上方（左上角公告标志 + 文字）；留空则隐藏</span></h2>
+    <label>公告内容（最多 300 字，支持换行）</label>
+    <textarea id="annText" placeholder="例如：本周限定招募开启，周年庆卡池概率翻倍！"></textarea>
+    <div class="bar"><button class="primary" onclick="saveAnnouncement()">保存公告</button><button class="ghost" onclick="loadAnnouncement()">重新载入</button></div>
+  </section>
+
   <section class="card">
     <h2>卡池配置 <span style="font-size:12px;font-weight:400;color:#8a97ad">只有 enabled=1 且在时间窗内的池才会出现在玩家端</span></h2>
     <div id="pools"></div>
@@ -83,10 +90,12 @@ th{color:#5b6b88;font-weight:600}
       <div style="display:flex;align-items:flex-end"><button class="ghost" onclick="loadCharacters()">刷新角色</button></div>
     </div>
     <div id="charList" style="margin-top:12px"></div>
-    <div class="grid g3" style="margin-top:12px;border-top:1px dashed #dbe3f0;padding-top:12px">
+    <p class="subtle" style="margin:10px 0 0">权重 = 抽到该卡的概率比重：<b>同星级内按权重比例抽取</b>，默认 100。设为 0 则永远不会被抽到；调高则更容易抽到。此设置影响所有玩家。</p>
+    <div class="grid" style="margin-top:10px;border-top:1px dashed #dbe3f0;padding-top:12px">
       <div><label>新增角色名</label><input id="ncName" placeholder="例如 星野"></div>
       <div><label>星级</label><select id="ncStar"><option value="4">4★</option><option value="3">3★</option><option value="2">2★</option><option value="1">1★</option></select></div>
       <div><label>所属卡池ID</label><input id="ncPool" value="global" placeholder="global 或 normal/archive"></div>
+      <div><label>权重（抽卡概率）</label><input id="ncWeight" type="number" value="100" min="0" max="100000"></div>
     </div>
     <div class="bar"><label style="display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" id="ncUp" style="width:auto"> 设为UP</label><button class="primary" onclick="addCharacter()">＋ 添加角色</button><button class="danger" onclick="clearAllCharacters()">一键清空全部角色</button></div>
 
@@ -94,9 +103,9 @@ th{color:#5b6b88;font-weight:600}
       <h3 style="font-size:13px;margin:0 0 8px">一键导入（特殊格式 JSON）</h3>
       <label>导入到卡池ID（角色 JSON 里未写 pool_id 时统一用这个）</label><input id="impPool" value="global" placeholder="global 或具体卡池ID">
       <label style="margin-top:8px">角色 JSON 数组（一键导入）</label>
-      <textarea id="impJson" style="min-height:90px" placeholder='[{"name":"星野","star":4,"is_up":1,"pool_id":"global"}]'></textarea>
+      <textarea id="impJson" style="min-height:90px" placeholder='[{"name":"星野","star":4,"is_up":1,"pool_id":"global","weight":100}]'></textarea>
       <div class="bar"><button class="primary" onclick="importCharacters()">一键导入角色</button><button class="ghost" onclick="copyPrompt()">复制特殊格式提示词</button></div>
-      <p class="subtle" style="margin:10px 0 6px">特殊格式：JSON 数组，每个角色含 <b>name</b>（名字）、<b>star</b>（1/2/3/4）、<b>is_up</b>（0/1）、<b>pool_id</b>（global 或卡池ID，可省略）。把下面这段提示词复制发给 AI，让它按此格式生成，再把返回的 JSON 一键导入：</p>
+      <p class="subtle" style="margin:10px 0 6px">特殊格式：JSON 数组，每个角色含 <b>name</b>（名字）、<b>star</b>（1/2/3/4）、<b>is_up</b>（0/1）、<b>pool_id</b>（global 或卡池ID，可省略）、<b>weight</b>（抽卡权重，正整数，可省略默认100）。把下面这段提示词复制发给 AI，让它按此格式生成，再把返回的 JSON 一键导入：</p>
       <div class="prompt-box" id="aiPrompt">加载中…</div>
       <div class="bar"><button class="ghost" onclick="copyPrompt()">复制提示词</button></div>
       <div class="bar"><button class="ghost" onclick="exportData('characters','json')">导出角色 JSON</button><button class="ghost" onclick="exportData('characters','txt')">导出角色 TXT</button></div>
@@ -189,7 +198,16 @@ async function submitAuth(){
   }
 }
 function showAuthErr(m){ const e=$('#loginErr'); e.style.display='block'; e.textContent=m; }
-function enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadPools(),loadDraws(),loadCharacters(),loadAdminInventory(),loadAiPrompt(),loadPoolsIntoSelector()]); }
+function enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadAnnouncement(),loadPools(),loadDraws(),loadCharacters(),loadAdminInventory(),loadAiPrompt(),loadPoolsIntoSelector()]); }
+
+/* ---- 顶部公告 ---- */
+async function loadAnnouncement(){
+  try{ const d=await api('/api/admin/announcement'); $('#annText').value=d.text||''; }catch(e){}
+}
+async function saveAnnouncement(){
+  try{ await api('/api/admin/announcement',{method:'POST',body:JSON.stringify({text:$('#annText').value})}); msg('公告已保存，玩家端刷新后生效',true); }
+  catch(e){ msg(e.message); }
+}
 async function deleteAccount(){
   const pw=$('#delPass').value;
   if(!pw) return msg('请输入当前密码');
@@ -286,6 +304,8 @@ async function loadCharacters(){
     $('#charList').innerHTML=list.map(c=>
       `<div class="char-row">
         <span class="grow">${'★'.repeat(c.star)} <b>${esc(c.name)}</b> ${c.is_up?'<span class="chip up">UP</span>':''} <span class="chip">${esc(c.pool_id)}</span>${c.enabled?'':'<span class="chip off">停用</span>'}</span>
+        <label style="margin:0;display:flex;align-items:center;gap:4px">权重<input type="number" min="0" max="100000" value="${c.weight??100}" id="w${c.id}" style="width:78px;padding:5px 7px" title="同星级内抽到该卡的比例，越大越容易抽到，0=永不抽到"></label>
+        <button class="ghost" onclick="saveWeight(${c.id})">改权重</button>
         <button class="ghost" onclick="toggleChar(${c.id},${c.enabled?0:1})">${c.enabled?'停用':'启用'}</button>
         <button class="danger" onclick="delCharacter(${c.id})">删除</button>
       </div>`).join('')||'<div class="subtle">该卡池暂无角色</div>';
@@ -296,9 +316,22 @@ async function addCharacter(){
   if(!name) return msg('请输入角色名');
   try{
     await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
-      name, star:Number($('#ncStar').value), pool_id:$('#ncPool').value.trim()||'global', is_up:$('#ncUp').checked
+      name, star:Number($('#ncStar').value), pool_id:$('#ncPool').value.trim()||'global', is_up:$('#ncUp').checked,
+      weight:Number($('#ncWeight').value)
     })});
     $('#ncName').value=''; msg('已添加角色',true); await loadCharacters();
+  }catch(e){ msg(e.message); }
+}
+async function saveWeight(id){
+  try{
+    const d=await api('/api/admin/characters');
+    const c=(d.characters||[]).find(x=>x.id===id);
+    if(!c) return;
+    const w=Number($('#w'+id).value);
+    await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
+      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,enabled:!!c.enabled,weight:w
+    })});
+    msg('权重已更新为 '+w,true); await loadCharacters();
   }catch(e){ msg(e.message); }
 }
 async function toggleChar(id,enabled){
@@ -307,7 +340,7 @@ async function toggleChar(id,enabled){
     const c=(d.characters||[]).find(x=>x.id===id);
     if(!c) return;
     await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
-      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,enabled:!!enabled
+      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,enabled:!!enabled,weight:c.weight??100
     })});
     await loadCharacters();
   }catch(e){ msg(e.message); }

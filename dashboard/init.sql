@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS characters (
   star INTEGER NOT NULL,
   is_up INTEGER NOT NULL DEFAULT 0,
   enabled INTEGER NOT NULL DEFAULT 1,
-  pool_id TEXT NOT NULL DEFAULT 'global'
+  pool_id TEXT NOT NULL DEFAULT 'global',
+  weight INTEGER NOT NULL DEFAULT 100
 );
 CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star);
 CREATE TABLE IF NOT EXISTS inventory (

@@ -26,6 +26,20 @@ export function applyTenPullGuarantee(results) {
   return results;
 }
 
+// 按角色权重在同星级内加权随机：管理员可调整每张卡的权重来改变抽到它的概率。
+// weight<=0 的角色不会被抽到；若整组权重都为 0，则退化为均匀随机兜底。
+function pickWeighted(chars) {
+  let total = 0;
+  for (const c of chars) total += Math.max(0, Math.round(Number(c.weight) || 0));
+  if (total <= 0) return chars[randInt(chars.length)];
+  let r = randInt(total);
+  for (const c of chars) {
+    r -= Math.max(0, Math.round(Number(c.weight) || 0));
+    if (r < 0) return c;
+  }
+  return chars[chars.length - 1];
+}
+
 export function roll(pool, count, pity, characters, selectedUp) {
   const byStar = {};
   for (const c of characters) {
@@ -47,7 +61,8 @@ export function roll(pool, count, pity, characters, selectedUp) {
       // 定向 UP 命中：直接给玩家选中的那个 UP
       ch = poolChars.find(c => c.name === sel);
     } else {
-      ch = poolChars[randInt(poolChars.length)];
+      // 同星级内按管理员设置的权重抽取（权重影响所有玩家抽到各卡的概率）
+      ch = pickWeighted(poolChars);
     }
     out.push({
       star: one.star,
