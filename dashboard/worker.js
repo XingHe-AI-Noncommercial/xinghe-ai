@@ -189,12 +189,12 @@ function roll(pool, count, pity, characters, selectedUp) {
  * 蓝转场：签名先给蓝光，签完字后仍有概率"翻盘"：
  *   - 蓝转红（red）：翻盘出 4★（红卡）
  *   - 蓝转彩（gold）：翻盘出 5★（彩卡 / 限定）
- * 保底：累计抽数每跨过一个 100 的倍数，必触发一次蓝转彩（最高级，5★）。
+ * 保底：累计抽数每跨过一个 200 的倍数，必触发一次蓝转彩（最高级，5★）。
  * 说明：蓝转场属额外赠送，不改 roll 已算好的 pity（不重置、不计保底）。
  */
-const BTR_RATE = 180000;   // 蓝转红概率 18%（翻盘 4★）
-const BTG_RATE = 70000;    // 蓝转彩概率 7%（翻盘 5★）， rarer
-const BTG_STEP = 100;      // 每 100 抽必出一次蓝转彩
+const BTR_RATE = 80000;    // 蓝转红概率 8%（翻盘 4★）
+const BTG_RATE = 30000;    // 蓝转彩概率 3%（翻盘 5★）， rarer
+const BTG_STEP = 200;      // 每 200 抽必出一次蓝转彩
 
 // 从池内挑一张指定星级角色用于翻盘：红=4★(偏UP)，彩=5★限定；无对应星级则回退到另一级
 function pickUpgradeChar(characters, pool, want) {
@@ -242,8 +242,8 @@ function decideReveal(results, characters, pool, totalBefore) {
   } else {
     // 本轮无高星：签名蓝光，仍有机会蓝转红 / 蓝转彩
     const r = randInt(PPM);
-    if (r < BTG_RATE) blueTransition = upgradeLast(results, characters, pool, 'gold');       // 彩 7%
-    else if (r < BTG_RATE + BTR_RATE) blueTransition = upgradeLast(results, characters, pool, 'red'); // 红 18%
+    if (r < BTG_RATE) blueTransition = upgradeLast(results, characters, pool, 'gold');       // 彩 3%
+    else if (r < BTG_RATE + BTR_RATE) blueTransition = upgradeLast(results, characters, pool, 'red'); // 红 8%
   }
   return { reveal, blueTransition, blueToGold: blueTransition === 'gold', guaranteed };
 }
@@ -1066,7 +1066,7 @@ const SEED_SQL = [
   "INSERT OR IGNORE INTO admins (id, username, password_hash, created_at) VALUES\n  (1, 'admin', 'pbkdf2$100000$8019eab352008b086765e7b087f56723$182adce78f3f2c3b7555e75e3815000e7d6d78b1f4e27fc4e799644174cc6f25', 0);"
 ];
 // 周年庆/FES 池：独立种子，用单独的 app_meta 标记，保证线上老库升级后也能自动获得。
-// 4★(彩)概率翻倍至 1.2%，双 UP 可选一人定向提升（up_rate 80%），100 抽必出彩、200 抽天井。
+// FES 池种子：4★ 初始 1.2%（首次访问经 rate_adjust 迁移减半至 0.6%），双 UP 可定向提升（up_rate 80%）；彩保底 200 抽。
 const FESTIVAL_SEED_SQL = [
   "INSERT OR IGNORE INTO characters (id,name,star,is_up,enabled,pool_id) VALUES\n  (60, CAST(X'E6989FE9878EC2B7E591A8E5B9B4' AS TEXT), 4, 1, 1, 'festival'), (61, CAST(X'E799BDE5AD90C2B7E591A8E5B9B4' AS TEXT), 4, 1, 1, 'festival');",
   "INSERT OR IGNORE INTO pools (id, name, type, enabled, start_at, end_at, r4, r3, r2, up_rate, ups, note, created_at, updated_at) VALUES\n  ('festival', CAST(X'E591A8E5B9B4E5BA86E68B9BE58B9F' AS TEXT), 'festival', 1, 0, 4102444800000, 12000, 40000, 370000, 800000,\n   CAST(X'5B7B226E616D65223A22E6989FE9878EC2B7E591A8E5B9B4222C2273746172223A347D2C7B226E616D65223A22E799BDE5AD90C2B7E591A8E5B9B4222C2273746172223A347D5D' AS TEXT), CAST(X'E2988534E6A682E78E87E7BFBBE5808D28312E322529C2B7E58F8C5550E58FAFE98089E4B880E4BABAE5AE9AE59091E68F90E58D87C2B7313030E68ABDE5BF85E587BAE5BDA9C2B7323030E68ABDE5A4A9E4BA95' AS TEXT), 0, 0);"
@@ -1171,6 +1171,14 @@ async function ensureSchema(env) {
       // 周年庆默认角色（仅当 60/61 不存在时补，幂等）
       try { await env.DB.prepare(FESTIVAL_SEED_SQL[0]).run(); } catch (_) {}
       try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('pools_restored_v3','1')").run(); } catch (_) {}
+    }
+    // 一次性下调卡池基础4★概率（减半）。app_meta 标记保证老库/新库都只执行一次；
+    // 蓝转红/蓝转彩概率与彩保底在 gacha.js 常量中调整。不改表结构、不动管理员账号密码。
+    let rateAdjusted = false;
+    try { rateAdjusted = !!(await env.DB.prepare("SELECT v FROM app_meta WHERE k='rate_adjust_v1'").first()); } catch (_) {}
+    if (!rateAdjusted) {
+      try { await env.DB.prepare('UPDATE pools SET r4=MAX(0, CAST(r4/2 AS INTEGER)), updated_at=? WHERE r4>0').bind(Date.now()).run(); } catch (_) {}
+      try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('rate_adjust_v1','1')").run(); } catch (_) {}
     }
   })();
   _schemaDone = true;
