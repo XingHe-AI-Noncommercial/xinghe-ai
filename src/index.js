@@ -15,6 +15,10 @@ const DATA_RESET_TAG = 'player_reset_20261212';
 // 种子遗留的占位管理员 created_at=0，允许注册时覆盖；真正注册的 created_at>0
 const SEED_ADMIN_CREATED_AT = 0;
 const DEFAULT_NICKNAME = '正式玩家';
+// 管理员专属玩家名：保留给管理员，普通玩家不可注册；管理员登录绑定 IP 玩家后自动使用
+const ADMIN_NICKNAME = 'XingHe-AI';
+// 欧皇榜按今日抽到卡片的星级累加计分：5★>4★>3★>2★>1★
+const LUCKY_WEIGHT = { 5: 5, 4: 4, 3: 3, 2: 2, 1: 1 };
 
 function reply(data, status = 200, opts = {}) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -31,6 +35,14 @@ function safeJson(text, fallback) {
   try { return JSON.parse(text); } catch (_) { return fallback; }
 }
 function validUid(uid) { return /^[a-f0-9]{32}$/.test(uid || ''); }
+// 用户名校验：保留名 XingHe-AI 仅管理员可用；普通玩家用户名不可重复。
+async function validateNickname(env, uid, nick) {
+  if (!nick) return '请输入用户名';
+  if (nick === ADMIN_NICKNAME) return '该用户名仅管理员可用';
+  const { results } = await env.DB.prepare('SELECT uid FROM users WHERE nickname=? AND uid<>?').bind(nick, uid).all();
+  if (results.length) return '该用户名已被使用';
+  return '';
+}
 
 /* ================= 玩家身份（由 IP 派生，石头按 IP 保存） ================= */
 function clientIP(request) {
@@ -60,13 +72,22 @@ async function ensureUser(request, env) {
   return { uid };
 }
 
-async function getProfile(env, uid) {
+async function getProfile(env, uid, adminMode = false) {
   const { results } = await env.DB.prepare('SELECT uid,nickname,stones,total_pulls,sign_date FROM users WHERE uid=?').bind(uid).all();
   const u = results[0];
   if (!u) return null;
   const pityRows = await env.DB.prepare('SELECT pool_type,pity FROM user_pity WHERE uid=?').bind(uid).all();
   const pity = { normal: 0, archive: 0, festival: 0 };
   for (const r of pityRows.results) pity[r.pool_type] = r.pity;
+  // 管理员登录态：专属名字 XingHe-AI、无限石头（前端显示 ∞）、无需再取用户名
+  if (adminMode) {
+    return {
+      uid: u.uid, nickname: ADMIN_NICKNAME, needsName: false,
+      stones: u.stones, infinite: true,
+      totalPulls: u.total_pulls, signDate: u.sign_date,
+      pity, spark: u.total_pulls % 200
+    };
+  }
   let nickname = u.nickname;
   const needsName = !nickname || nickname === '演示玩家' || nickname === 'Player' || nickname === DEFAULT_NICKNAME;
   if (needsName) nickname = DEFAULT_NICKNAME;
@@ -89,8 +110,8 @@ async function publicPools(env) {
     id: p.id, name: p.name, type: p.type, endAt: p.end_at,
     selectUp: (p.type === 'archive' || p.type === 'festival') && safeJson(p.ups, []).length >= 2,
     rates: {
-      r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
-      r1: pct(Math.max(0, PPM - p.r4 - p.r3 - p.r2))
+      r5: pct(p.r5 || 0), r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
+      r1: pct(Math.max(0, PPM - (p.r5 || 0) - p.r4 - p.r3 - p.r2))
     },
     upRate: (p.up_rate / 10000).toFixed(0) + '%',
     ups: safeJson(p.ups, []),
@@ -110,7 +131,11 @@ async function publicAnnouncement(env) {
 }
 
 /* ================= 今日榜单：赚钱榜 / 抽卡榜 / 欧皇榜（各取今日前 5） ================= */
-// 今日 = 北京时间自然日；赚钱口径 = 今日小游戏奖励 + 今日签到（24000），不含测试额度发放
+// 今日 = 北京时间自然日。
+// 赚钱口径 = 签到 + 小游戏奖励 + 管理员发放；抽卡榜 = 今日抽卡张数（抽 1 次也计入）；
+// 欧皇口径 = 今日每张抽卡按星级权重累加（5★>4★>3★>2★>1★），分高者靠前。
+// 星级权重 CASE 表达式（供 SQL 复用），支持 5★ 限定。
+const LUCK_CASE = "CASE d.star WHEN 5 THEN 5 WHEN 4 THEN 4 WHEN 3 THEN 3 WHEN 2 THEN 2 ELSE 1 END";
 async function publicLeaderboards(env, uid) {
   const day = todayCN();
   // 用 SQL 的北京时间日期判断是否"今日"，避免时区误差。
@@ -121,7 +146,7 @@ async function publicLeaderboards(env, uid) {
     value: Number(r.value) || 0, unit
   }));
 
-  // 今日抽卡榜（抽卡张数）
+  // 今日抽卡榜（抽卡张数，抽 1 次也计入）
   let draw = [];
   try {
     const { results } = await env.DB.prepare(`
@@ -133,11 +158,11 @@ async function publicLeaderboards(env, uid) {
     draw = results;
   } catch (_) {}
 
-  // 今日欧皇榜（彩卡 4★ 数量）
+  // 今日欧皇榜（星级权重累加：5★>4★>3★>2★>1★）
   let lucky = [];
   try {
     const { results } = await env.DB.prepare(`
-      SELECT d.uid, u.nickname, SUM(CASE WHEN d.star=4 THEN 1 ELSE 0 END) AS value, MAX(d.created_at) AS last_at
+      SELECT d.uid, u.nickname, SUM(${LUCK_CASE}) AS value, MAX(d.created_at) AS last_at
       FROM draw_logs d LEFT JOIN users u ON u.uid=d.uid
       WHERE ${dayExpr('d')}
       GROUP BY d.uid HAVING value>0 ORDER BY value DESC, last_at ASC LIMIT 5
@@ -145,8 +170,15 @@ async function publicLeaderboards(env, uid) {
     lucky = results;
   } catch (_) {}
 
-  // 今日赚钱榜：今日小游戏收入 + 今日签到(24000)。签到只存日期，用 JS 合并。
+  // 今日赚钱榜：签到 + 小游戏奖励 + 管理员发放。签到只存日期，用 JS 合并。
   let earnMap = new Map();
+  const addEarn = (uid, nickname, value, last_at) => {
+    const cur = earnMap.get(uid) || { uid, nickname: nickname || '', value: 0, last_at: 0 };
+    cur.value += Number(value) || 0;
+    cur.nickname = cur.nickname || nickname || '';
+    if ((last_at || 0) > cur.last_at) cur.last_at = Number(last_at) || 0;
+    earnMap.set(uid, cur);
+  };
   try {
     const { results: game } = await env.DB.prepare(`
       SELECT m.uid, u.nickname, SUM(m.reward) AS value, MAX(m.created_at) AS last_at
@@ -154,35 +186,43 @@ async function publicLeaderboards(env, uid) {
       WHERE m.won=1 AND m.reward>0 AND ${dayExpr('m')}
       GROUP BY m.uid
     `).bind(day).all();
-    for (const r of game) earnMap.set(r.uid, { uid: r.uid, nickname: r.nickname, value: Number(r.value) || 0, last_at: r.last_at || 0 });
+    for (const r of game) addEarn(r.uid, r.nickname, r.value, r.last_at);
+  } catch (_) {}
+  try {
+    const { results: grants } = await env.DB.prepare(`
+      SELECT g.uid, u.nickname, SUM(g.amount) AS value, MAX(g.created_at) AS last_at
+      FROM stone_grants g LEFT JOIN users u ON u.uid=g.uid
+      WHERE ${dayExpr('g')}
+      GROUP BY g.uid
+    `).bind(day).all();
+    for (const r of grants) addEarn(r.uid, r.nickname, r.value, r.last_at);
   } catch (_) {}
   try {
     const { results: signed } = await env.DB.prepare('SELECT uid, nickname FROM users WHERE sign_date=?').bind(day).all();
-    for (const r of signed) {
-      const cur = earnMap.get(r.uid) || { uid: r.uid, nickname: r.nickname, value: 0, last_at: 0 };
-      cur.value += SIGNIN_BONUS;
-      cur.nickname = cur.nickname || r.nickname;
-      earnMap.set(r.uid, cur);
-    }
+    for (const r of signed) addEarn(r.uid, r.nickname, SIGNIN_BONUS, 0);
   } catch (_) {}
   const earn = [...earnMap.values()].filter(x => x.value > 0)
     .sort((a, b) => b.value - a.value || a.last_at - b.last_at).slice(0, 5);
 
   // 我自己的今日战绩
-  let me = { earn: 0, draw: 0, lucky: 0, sign: 0, gameEarn: 0 };
+  let me = { earn: 0, draw: 0, lucky: 0, sign: 0, gameEarn: 0, grantEarn: 0 };
   if (validUid(uid)) {
     try {
       const signRow = await env.DB.prepare('SELECT sign_date FROM users WHERE uid=?').bind(uid).first();
       const sign = signRow && signRow.sign_date === day ? SIGNIN_BONUS : 0;
       const earnRow = await env.DB.prepare(`SELECT COALESCE(SUM(reward),0) v FROM minigame_logs WHERE uid=? AND won=1 AND reward>0 AND ${dayExpr('minigame_logs')}`).bind(uid, day).first();
+      const grantRow = await env.DB.prepare(`SELECT COALESCE(SUM(amount),0) v FROM stone_grants WHERE uid=? AND ${dayExpr('stone_grants')}`).bind(uid, day).first();
       const drawRow = await env.DB.prepare(`SELECT COUNT(*) c FROM draw_logs WHERE uid=? AND ${dayExpr('draw_logs')}`).bind(uid, day).first();
-      const luckyRow = await env.DB.prepare(`SELECT COUNT(*) c FROM draw_logs WHERE uid=? AND star=4 AND ${dayExpr('draw_logs')}`).bind(uid, day).first();
+      const luckyRow = await env.DB.prepare(`SELECT COALESCE(SUM(${LUCK_CASE}),0) v FROM draw_logs d WHERE d.uid=? AND ${dayExpr('d')}`).bind(uid, day).first();
+      const gameEarn = Number(earnRow?.v) || 0;
+      const grantEarn = Number(grantRow?.v) || 0;
       me = {
-        earn: (Number(earnRow?.v) || 0) + sign,
-        gameEarn: Number(earnRow?.v) || 0,
+        earn: gameEarn + grantEarn + sign,
+        gameEarn,
+        grantEarn,
         sign,
         draw: Number(drawRow?.c) || 0,
-        lucky: Number(luckyRow?.c) || 0
+        lucky: Number(luckyRow?.v) || 0
       };
     } catch (_) {}
   }
@@ -191,15 +231,17 @@ async function publicLeaderboards(env, uid) {
     day,
     earn: pack(earn, 'stones'),
     draw: pack(draw, '抽'),
-    lucky: pack(lucky, '彩'),
+    lucky: pack(lucky, '分'),
     me
   });
 }
 
 // 按卡池取角色：该池定义了某星级则只用该池角色，否则回退全局(global)角色
 async function charactersForPool(env, poolId) {
-  const { results: poolChars } = await env.DB.prepare('SELECT name,star,is_up,weight FROM characters WHERE enabled=1 AND pool_id=?').bind(poolId).all();
-  const { results: globalChars } = await env.DB.prepare("SELECT name,star,is_up,weight FROM characters WHERE enabled=1 AND pool_id='global'").all();
+  const { results: poolChars } = await env.DB.prepare('SELECT name,star,is_up,weight,is_limited FROM characters WHERE enabled=1 AND pool_id=?').bind(poolId).all();
+  const { results: globalChars } = await env.DB.prepare("SELECT name,star,is_up,weight,is_limited FROM characters WHERE enabled=1 AND pool_id='global'").all();
+  // 限定角色是全局概念：任意池设为限定的角色都应能作为 5★ 被抽出，不受本池星级覆盖影响
+  const { results: limitedChars } = await env.DB.prepare('SELECT name,star,is_up,weight,is_limited FROM characters WHERE enabled=1 AND is_limited=1').all();
   const byStar = {};
   for (const c of globalChars) (byStar[c.star] ||= []).push(c);
   const definedStars = new Set(poolChars.map(c => Number(c.star)));
@@ -208,10 +250,15 @@ async function charactersForPool(env, poolId) {
     if (definedStars.has(s)) eff.push(...poolChars.filter(c => Number(c.star) === s));
     else if (byStar[s] && byStar[s].length) eff.push(...byStar[s]);
   }
+  // 追加所有限定角色（去重），保证任意池都能抽到 5★ 限定
+  const seen = new Set(eff.map(c => c.name));
+  for (const c of limitedChars) {
+    if (!seen.has(c.name)) { eff.push(c); seen.add(c.name); }
+  }
   return eff;
 }
 
-async function draw(request, env, uid) {
+async function draw(request, env, uid, adminMode = false) {
   const b = await bodyOf(request);
   const poolId = String(b.poolId || '');
   const count = Number(b.count);
@@ -227,7 +274,8 @@ async function draw(request, env, uid) {
   const cost = DRAW_COST[count];
   const { results: users } = await env.DB.prepare('SELECT stones FROM users WHERE uid=?').bind(uid).all();
   if (!users.length) return fail('玩家不存在', 404);
-  if (users[0].stones < cost) return fail('石头不足，请先签到或领取测试额度');
+  // 管理员登录态石头无限：不校验余额、不扣费
+  if (!adminMode && users[0].stones < cost) return fail('石头不足，请先签到或领取测试额度');
 
   const pityRow = await env.DB.prepare('SELECT pity FROM user_pity WHERE uid=? AND pool_type=?').bind(uid, pool.type).all();
   const pity = pityRow.results[0]?.pity || 0;
@@ -244,8 +292,10 @@ async function draw(request, env, uid) {
   const outcome = roll(pool, count, pity, characters, selectedUp);
 
   const stmts = [
-    env.DB.prepare('UPDATE users SET stones=stones-?, total_pulls=total_pulls+?, updated_at=? WHERE uid=?')
-      .bind(cost, count, now, uid),
+    // 管理员不扣石头；普通玩家扣费
+    adminMode
+      ? env.DB.prepare('UPDATE users SET total_pulls=total_pulls+?, updated_at=? WHERE uid=?').bind(count, now, uid)
+      : env.DB.prepare('UPDATE users SET stones=stones-?, total_pulls=total_pulls+?, updated_at=? WHERE uid=?').bind(cost, count, now, uid),
     env.DB.prepare(`INSERT INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)
       ON CONFLICT(uid,pool_type) DO UPDATE SET pity=excluded.pity, updated_at=excluded.updated_at`)
       .bind(uid, pool.type, outcome.pity, now)
@@ -253,20 +303,20 @@ async function draw(request, env, uid) {
   for (const r of outcome.results) {
     stmts.push(env.DB.prepare(`INSERT INTO draw_logs (uid,pool_id,star,char_name,is_up,created_at) VALUES (?,?,?,?,?,?)`)
       .bind(uid, poolId, r.star, r.name, r.isUp, now));
-    // 抽到的角色进入背包（存快照，卡池删除也不影响）
+    // 抽到的角色进入背包（存快照，卡池删除也不影响）；star=5 即限定
     stmts.push(env.DB.prepare(`INSERT INTO inventory (uid,pool_id,pool_name,name,star,is_up,is_pity,created_at) VALUES (?,?,?,?,?,?,?,?)`)
       .bind(uid, poolId, pool.name, r.name, r.star, r.isUp, r.pityHit ? 1 : 0, now));
   }
   await env.DB.batch(stmts);
 
-  const profile = await getProfile(env, uid);
-  return reply({ results: outcome.results, cost, poolName: pool.name, stones: profile.stones, pity: outcome.pity, profile });
+  const profile = await getProfile(env, uid, adminMode);
+  return reply({ results: outcome.results, cost, poolName: pool.name, stones: profile.stones, infinite: !!adminMode, pity: outcome.pity, profile });
 }
 
 /* ================= 背包 ================= */
 async function getInventory(env, uid) {
   const { results } = await env.DB.prepare('SELECT id,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory WHERE uid=? ORDER BY id DESC').bind(uid).all();
-  const byStar = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const byStar = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   for (const r of results) byStar[r.star] = (byStar[r.star] || 0) + 1;
   // 按角色名合并：同名角色只显示一条，记录张数与各自 id（供展开逐张删除）
   const map = new Map();
@@ -311,6 +361,8 @@ async function requireAdmin(request, env) {
 function adminCookie(token, secure, maxAge = 86400 * 7) {
   return makeCookie(ADMIN_COOKIE, token, { secure, maxAge });
 }
+// 玩家端是否处于管理员登录态（用于自动注册 XingHe-AI 名与无限石头）
+async function isAdminMode(request, env) { return !!(await requireAdmin(request, env)); }
 async function realAdminCount(env) {
   const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM admins WHERE created_at > ?').bind(SEED_ADMIN_CREATED_AT).all();
   return results[0] ? Number(results[0].n) : 0;
@@ -394,7 +446,7 @@ async function adminPools(env) {
   return reply({ pools: results.map(p => ({
     id: p.id, name: p.name, type: p.type, enabled: p.enabled,
     startAt: p.start_at, endAt: p.end_at,
-    r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
+    r5: pct(p.r5 || 0), r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
     upRate: (p.up_rate / 10000).toFixed(0) + '%',
     ups: safeJson(p.ups, []), note: p.note
   })) });
@@ -407,20 +459,20 @@ async function adminSavePool(request, env) {
   if (!id || !name || !['normal', 'archive', 'festival'].includes(type)) return fail('id/name/type 不合法');
   const startAt = Number(b.startAt), endAt = Number(b.endAt);
   if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt) return fail('时间窗不合法');
-  const r4 = ppmFromPct(b.r4), r3 = ppmFromPct(b.r3), r2 = ppmFromPct(b.r2);
+  const r5 = b.r5 ? ppmFromPct(b.r5) : 0, r4 = ppmFromPct(b.r4), r3 = ppmFromPct(b.r3), r2 = ppmFromPct(b.r2);
   const upRate = ppmFromPct(b.upRate);
-  if (r4 + r3 + r2 > PPM) return fail('概率总和不能超过 100%');
+  if (r5 + r4 + r3 + r2 > PPM) return fail('概率总和不能超过 100%');
   const now = Date.now();
   await env.DB.prepare(`
-    INSERT INTO pools (id,name,type,enabled,start_at,end_at,r4,r3,r2,up_rate,ups,note,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    INSERT INTO pools (id,name,type,enabled,start_at,end_at,r4,r3,r2,r5,up_rate,ups,note,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET
       name=excluded.name, type=excluded.type, enabled=excluded.enabled,
       start_at=excluded.start_at, end_at=excluded.end_at,
-      r4=excluded.r4, r3=excluded.r3, r2=excluded.r2, up_rate=excluded.up_rate,
+      r4=excluded.r4, r3=excluded.r3, r2=excluded.r2, r5=excluded.r5, up_rate=excluded.up_rate,
       ups=excluded.ups, note=excluded.note, updated_at=excluded.updated_at
   `).bind(
-    id, name, type, b.enabled ? 1 : 0, startAt, endAt, r4, r3, r2, upRate,
+    id, name, type, b.enabled ? 1 : 0, startAt, endAt, r4, r3, r2, r5, upRate,
     JSON.stringify(Array.isArray(b.ups) ? b.ups.slice(0, 2) : []),
     String(b.note || '').slice(0, 200), now, now
   ).run();
@@ -444,6 +496,7 @@ async function adminDraws(env, limit) {
     SELECT d.uid, d.pool_id, u.nickname,
       date(d.created_at/1000, 'unixepoch', '+8 hours') AS day,
       COUNT(*) AS total,
+      SUM(CASE WHEN d.star=5 THEN 1 ELSE 0 END) AS s5,
       SUM(CASE WHEN d.star=4 THEN 1 ELSE 0 END) AS s4,
       SUM(CASE WHEN d.star=3 THEN 1 ELSE 0 END) AS s3,
       SUM(CASE WHEN d.star=2 THEN 1 ELSE 0 END) AS s2,
@@ -520,14 +573,14 @@ async function adminSetAnnouncement(request, env) {
 }
 
 /* ================= 管理端：角色自定义（所有池所有星级） ================= */
-const AI_PROMPT = '你是一个卡池角色配置生成器。请只输出一个 JSON 数组，不要输出任何解释文字或 Markdown 代码块。每个元素代表一名角色，字段：name(角色名字符串)、star(星级，只能是1/2/3/4的整数)、is_up(是否UP，只能是0或1)、pool_id(所属卡池ID，global 表示全局角色，或填具体卡池ID如 normal/archive/festival)、weight(抽到该卡的相对权重，正整数，越大越容易抽到，默认100；同星级内按权重比例抽取)。示例：[{"name":"星野","star":4,"is_up":1,"pool_id":"archive","weight":100},{"name":"白子","star":3,"is_up":0,"pool_id":"global","weight":100}]。请根据我随后给出的主题生成 8-20 名角色，覆盖四个星级。';
+const AI_PROMPT = '你是一个卡池角色配置生成器。请只输出一个 JSON 数组，不要输出任何解释文字或 Markdown 代码块。每个元素代表一名角色，字段：name(角色名字符串)、star(星级，只能是1/2/3/4的整数)、is_up(是否UP，只能是0或1)、is_limited(是否限定，只能是0或1，限定角色在抽到时会标注为5★，5★只能从限定角色里按卡池的5★概率抽出)、pool_id(所属卡池ID，global 表示全局角色，或填具体卡池ID如 normal/archive/festival)、weight(抽到该卡的相对权重，正整数，越大越容易抽到，默认100；同星级内按权重比例抽取)。示例：[{"name":"星野","star":4,"is_up":1,"is_limited":0,"pool_id":"archive","weight":100},{"name":"白子","star":3,"is_up":0,"is_limited":0,"pool_id":"global","weight":100},{"name":"限定·雪","star":4,"is_up":0,"is_limited":1,"pool_id":"global","weight":100}]。请根据我随后给出的主题生成 8-20 名角色，覆盖四个星级。';
 
 async function adminCharacters(env, poolId) {
   let results;
   if (poolId && poolId !== 'all') {
-    ({ results } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id,weight FROM characters WHERE pool_id=? ORDER BY star DESC, id').bind(poolId).all());
+    ({ results } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id,weight,is_limited FROM characters WHERE pool_id=? ORDER BY star DESC, id').bind(poolId).all());
   } else {
-    ({ results } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id,weight FROM characters ORDER BY pool_id, star DESC, id').all());
+    ({ results } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id,weight,is_limited FROM characters ORDER BY pool_id, star DESC, id').all());
   }
   return reply({ characters: results });
 }
@@ -538,16 +591,16 @@ async function adminSaveCharacter(request, env) {
   const poolId = String(b.pool_id || 'global').trim().slice(0, 60) || 'global';
   if (!name || ![1, 2, 3, 4].includes(star)) return fail('角色名或星级不合法');
   const isUp = b.is_up ? 1 : 0, enabled = b.enabled === undefined ? 1 : (b.enabled ? 1 : 0);
+  const isLimited = b.is_limited ? 1 : 0;
   let weight = Number(b.weight);
   if (!Number.isFinite(weight) || weight < 0 || weight > 100000) weight = 100;
   weight = Math.round(weight);
-  const now = Date.now();
   if (b.id) {
-    await env.DB.prepare('UPDATE characters SET name=?,star=?,is_up=?,enabled=?,pool_id=?,weight=? WHERE id=?')
-      .bind(name, star, isUp, enabled, poolId, weight, Number(b.id)).run();
+    await env.DB.prepare('UPDATE characters SET name=?,star=?,is_up=?,enabled=?,pool_id=?,weight=?,is_limited=? WHERE id=?')
+      .bind(name, star, isUp, enabled, poolId, weight, isLimited, Number(b.id)).run();
   } else {
-    await env.DB.prepare('INSERT INTO characters (name,star,is_up,enabled,pool_id,weight) VALUES (?,?,?,?,?,?)')
-      .bind(name, star, isUp, enabled, poolId, weight).run();
+    await env.DB.prepare('INSERT INTO characters (name,star,is_up,enabled,pool_id,weight,is_limited) VALUES (?,?,?,?,?,?,?)')
+      .bind(name, star, isUp, enabled, poolId, weight, isLimited).run();
   }
   return reply({ ok: true });
 }
@@ -576,8 +629,8 @@ async function adminImportCharacters(request, env) {
     let weight = Number(it?.weight);
     if (!Number.isFinite(weight) || weight < 0 || weight > 100000) weight = 100;
     weight = Math.round(weight);
-    stmts.push(env.DB.prepare('INSERT INTO characters (name,star,is_up,enabled,pool_id,weight) VALUES (?,?,?,?,?,?)')
-      .bind(name, star, it?.is_up ? 1 : 0, 1, pid, weight));
+    stmts.push(env.DB.prepare('INSERT INTO characters (name,star,is_up,enabled,pool_id,weight,is_limited) VALUES (?,?,?,?,?,?,?)')
+      .bind(name, star, it?.is_up ? 1 : 0, 1, pid, weight, it?.is_limited ? 1 : 0));
   }
   if (!stmts.length) return fail('没有有效的角色数据');
   await env.DB.batch(stmts);
@@ -585,12 +638,23 @@ async function adminImportCharacters(request, env) {
 }
 
 /* ================= 管理端：测试额度 & 背包管理 & 导出 ================= */
+// 管理员发放：可指定 uid 或用户名（nickname）。用户名必须已存在且唯一，否则报错。
 async function adminGrantStones(request, env, admin) {
   const b = await bodyOf(request);
   let amount = Number(b.amount);
   if (!Number.isFinite(amount) || amount <= 0) return fail('额度必须为正数');
   amount = Math.min(Math.floor(amount), TEST_STONE_MAX);
-  const targetUid = validUid(b.uid) ? b.uid : await uidFromIP(request);
+
+  let targetUid = validUid(b.uid) ? b.uid : '';
+  const byName = String(b.nickname || '').trim().slice(0, 20);
+  if (!targetUid && byName) {
+    const { results } = await env.DB.prepare('SELECT uid FROM users WHERE nickname=?').bind(byName).all();
+    if (!results.length) return fail('找不到该用户名的玩家');
+    if (results.length > 1) return fail('该用户名存在重复，无法唯一确定玩家');
+    targetUid = results[0].uid;
+  }
+  if (!targetUid) targetUid = await uidFromIP(request);
+
   const exists = await env.DB.prepare('SELECT uid FROM users WHERE uid=?').bind(targetUid).first();
   if (!exists) {
     const now = Date.now();
@@ -605,7 +669,8 @@ async function adminGrantStones(request, env, admin) {
   await env.DB.prepare('UPDATE users SET stones=stones+?, updated_at=? WHERE uid=?').bind(amount, Date.now(), targetUid).run();
   await env.DB.prepare('INSERT INTO stone_grants (admin_id,uid,amount,created_at) VALUES (?,?,?,?)')
     .bind(admin.id, targetUid, amount, Date.now()).run();
-  return reply({ ok: true, amount, capped: Number(b.amount) > TEST_STONE_MAX, uid: targetUid, profile: await getProfile(env, targetUid) });
+  const { results: named } = await env.DB.prepare('SELECT nickname FROM users WHERE uid=?').bind(targetUid).all();
+  return reply({ ok: true, amount, capped: Number(b.amount) > TEST_STONE_MAX, uid: targetUid, nickname: named[0]?.nickname || '', profile: await getProfile(env, targetUid) });
 }
 async function adminInventory(env, uid) {
   if (uid && uid !== 'all') return getInventory(env, uid);
@@ -624,12 +689,12 @@ async function adminExport(request, env) {
   if (type === 'inventory') {
     ({ results: rows } = await env.DB.prepare('SELECT id,uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory ORDER BY id DESC').all());
   } else {
-    ({ results: rows } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id,weight FROM characters ORDER BY pool_id, star DESC, id').all());
+    ({ results: rows } = await env.DB.prepare('SELECT id,name,star,is_up,is_limited,enabled,pool_id,weight FROM characters ORDER BY pool_id, star DESC, id').all());
   }
   if (format === 'txt') {
     const text = rows.map(r => type === 'inventory'
       ? `${'★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}　uid:${r.uid}　来源:${r.pool_name || r.pool_id}`
-      : `${'★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}　池:${r.pool_id}　权重:${r.weight ?? 100}${r.enabled ? '' : ' (停用)'}`
+      : `${r.is_limited ? '★5 限定' : '★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}　池:${r.pool_id}　权重:${r.weight ?? 100}${r.enabled ? '' : ' (停用)'}`
     ).join('\n');
     return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${type}.txt"` } });
   }
@@ -640,9 +705,9 @@ async function adminExport(request, env) {
 const CORE_DDL = [
   "CREATE TABLE IF NOT EXISTS users (\n  uid TEXT PRIMARY KEY,\n  nickname TEXT NOT NULL DEFAULT 'Player',\n  stones INTEGER NOT NULL DEFAULT 24000,\n  total_pulls INTEGER NOT NULL DEFAULT 0,\n  sign_date TEXT NOT NULL DEFAULT '',\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n);",
   "CREATE TABLE IF NOT EXISTS user_pity (\n  uid TEXT NOT NULL,\n  pool_type TEXT NOT NULL,\n  pity INTEGER NOT NULL DEFAULT 0,\n  updated_at INTEGER NOT NULL,\n  PRIMARY KEY (uid, pool_type)\n);",
-  "CREATE TABLE IF NOT EXISTS pools (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  type TEXT NOT NULL,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  start_at INTEGER NOT NULL,\n  end_at INTEGER NOT NULL,\n  r4 INTEGER NOT NULL,\n  r3 INTEGER NOT NULL,\n  r2 INTEGER NOT NULL,\n  up_rate INTEGER NOT NULL,\n  ups TEXT NOT NULL DEFAULT '[]',\n  note TEXT NOT NULL DEFAULT '',\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS pools (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  type TEXT NOT NULL,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  start_at INTEGER NOT NULL,\n  end_at INTEGER NOT NULL,\n  r4 INTEGER NOT NULL,\n  r3 INTEGER NOT NULL,\n  r2 INTEGER NOT NULL,\n  r5 INTEGER NOT NULL DEFAULT 0,\n  up_rate INTEGER NOT NULL,\n  ups TEXT NOT NULL DEFAULT '[]',\n  note TEXT NOT NULL DEFAULT '',\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS idx_pools_current ON pools(enabled, start_at, end_at);",
-  "CREATE TABLE IF NOT EXISTS characters (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  pool_id TEXT NOT NULL DEFAULT 'global',\n  weight INTEGER NOT NULL DEFAULT 100\n);",
+  "CREATE TABLE IF NOT EXISTS characters (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  pool_id TEXT NOT NULL DEFAULT 'global',\n  weight INTEGER NOT NULL DEFAULT 100,\n  is_limited INTEGER NOT NULL DEFAULT 0\n);",
   "CREATE TABLE IF NOT EXISTS inventory (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  pool_id TEXT NOT NULL DEFAULT '',\n  pool_name TEXT NOT NULL DEFAULT '',\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  is_pity INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS idx_inventory_uid ON inventory(uid, id DESC);",
   "CREATE TABLE IF NOT EXISTS stone_grants (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  admin_id INTEGER NOT NULL,\n  uid TEXT NOT NULL,\n  amount INTEGER NOT NULL,\n  created_at INTEGER NOT NULL\n);",
@@ -677,9 +742,11 @@ async function ensureSchema(env) {
     for (const s of CORE_DDL) {
       try { await env.DB.prepare(s).run(); } catch (_) {}
     }
-    // 迁移：老库 characters 表没有 pool_id / weight 列，必须先补列再建索引
+    // 迁移：老库缺列逐个补（try/catch 保证某条失败不中断）。SQL 保持纯 ASCII。
     try { await env.DB.prepare("ALTER TABLE characters ADD COLUMN pool_id TEXT NOT NULL DEFAULT 'global'").run(); } catch (_) {}
     try { await env.DB.prepare('ALTER TABLE characters ADD COLUMN weight INTEGER NOT NULL DEFAULT 100').run(); } catch (_) {}
+    try { await env.DB.prepare('ALTER TABLE characters ADD COLUMN is_limited INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
+    try { await env.DB.prepare('ALTER TABLE pools ADD COLUMN r5 INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
     try { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star)').run(); } catch (_) {}
     // 种子只写一次：用 app_meta 记录，避免管理员清空角色后 Worker 重启又把默认角色灌回来
     try { await env.DB.prepare('CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)').run(); } catch (_) {}
@@ -726,6 +793,23 @@ async function ensureSchema(env) {
       }
       try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('data_reset_tag',?)").bind(DATA_RESET_TAG).run(); } catch (_) {}
     }
+
+    // ===== 恢复周年庆池（修复被上面重置误删的问题）=====
+    // 背景：旧版本里 festival 种子先执行、随后重置 DELETE FROM pools 把周年庆池一起删了，
+    // 而 festival_seeded 标记仍在，导致周年庆池永久消失。这里在重置之后补种一次，
+    // 用独立标记保证只执行一次；之后管理员若主动删除周年庆池，不会再复活。
+    let fesRestored = false;
+    try { fesRestored = !!(await env.DB.prepare("SELECT v FROM app_meta WHERE k='festival_restored_v2'").first()); } catch (_) {}
+    if (!fesRestored) {
+      let hasFes = false;
+      try { hasFes = !!(await env.DB.prepare("SELECT id FROM pools WHERE id='festival'").first()); } catch (_) {}
+      if (!hasFes) {
+        for (const s of FESTIVAL_SEED_SQL) {
+          try { await env.DB.prepare(s).run(); } catch (_) {}
+        }
+      }
+      try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('festival_restored_v2','1')").run(); } catch (_) {}
+    }
   })();
   _schemaDone = true;
 }
@@ -742,15 +826,28 @@ async function route(request, env) {
 
   if (pathname.startsWith('/api/')) {
     const { uid } = await ensureUser(request, env);
+    // 管理员登录态：玩家端自动使用 XingHe-AI 名 + 无限石头。管理端接口自身鉴权不受影响。
+    const adminMode = await isAdminMode(request, env);
+    if (adminMode) {
+      // 管理员登录成功后，其玩家身份自动注册为专属名 XingHe-AI（持久化，供榜单/发放识别）
+      try {
+        const au = await env.DB.prepare('SELECT nickname FROM users WHERE uid=?').bind(uid).first();
+        if (au && au.nickname !== ADMIN_NICKNAME) {
+          await env.DB.prepare('UPDATE users SET nickname=?, updated_at=? WHERE uid=?').bind(ADMIN_NICKNAME, Date.now(), uid).run();
+        }
+      } catch (_) {}
+    }
 
     // 今日榜单（赚钱/抽卡/欧皇）+ 我的今日战绩
     if (pathname === '/api/public/leaderboards' && method === 'GET') return publicLeaderboards(env, uid);
 
-    if (pathname === '/api/me' && method === 'GET') return reply(await getProfile(env, uid));
+    if (pathname === '/api/me' && method === 'GET') return reply(await getProfile(env, uid, adminMode));
     if (pathname === '/api/me' && method === 'POST') {
+      if (adminMode) return reply({ ok: true, profile: await getProfile(env, uid, true) });
       const b = await bodyOf(request);
       const nick = String(b.nickname || '').trim().slice(0, 20);
-      if (!nick) return fail('请输入用户名');
+      const invalid = await validateNickname(env, uid, nick);
+      if (invalid) return fail(invalid);
       await env.DB.prepare('UPDATE users SET nickname=?, updated_at=? WHERE uid=?').bind(nick, Date.now(), uid).run();
       return reply({ ok: true, profile: await getProfile(env, uid) });
     }
@@ -760,19 +857,21 @@ async function route(request, env) {
 
     if (pathname === '/api/auth/signin' && method === 'POST') {
       const b = await bodyOf(request);
-      if (b.nickname) {
+      if (b.nickname && !adminMode) {
         const nick = String(b.nickname).trim().slice(0, 20);
+        const invalid = await validateNickname(env, uid, nick);
+        if (invalid) return fail(invalid);
         if (nick) await env.DB.prepare('UPDATE users SET nickname=?, updated_at=? WHERE uid=?').bind(nick, Date.now(), uid).run();
       }
       const today = todayCN();
-      const u = await getProfile(env, uid);
+      const u = await getProfile(env, uid, adminMode);
       if (u.signDate === today) return reply({ ok: false, message: '今日已签到', profile: u });
       await env.DB.prepare('UPDATE users SET stones=stones+?, sign_date=?, updated_at=? WHERE uid=? AND sign_date<>?')
         .bind(SIGNIN_BONUS, today, Date.now(), uid, today).run();
-      return reply({ ok: true, bonus: SIGNIN_BONUS, profile: await getProfile(env, uid) });
+      return reply({ ok: true, bonus: SIGNIN_BONUS, profile: await getProfile(env, uid, adminMode) });
     }
 
-    if (pathname === '/api/gacha/draw' && method === 'POST') return draw(request, env, uid);
+    if (pathname === '/api/gacha/draw' && method === 'POST') return draw(request, env, uid, adminMode);
 
     // 玩家背包
     if (pathname === '/api/inventory' && method === 'GET') return reply(await getInventory(env, uid));

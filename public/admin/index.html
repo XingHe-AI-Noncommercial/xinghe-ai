@@ -80,7 +80,7 @@ th{color:#5b6b88;font-weight:600}
   <section class="card">
     <h2>抽卡统计 <span class="subtle">按玩家 + 日期 + 卡池聚合，不再逐条平铺</span></h2>
     <div class="bar"><button class="ghost" onclick="loadDraws()">刷新</button></div>
-    <table><thead><tr><th>玩家</th><th>日期</th><th>卡池</th><th>总抽</th><th>4★</th><th>3★</th><th>2★</th><th>1★</th><th>UP</th><th>最后抽取</th></tr></thead><tbody id="draws"></tbody></table>
+    <table><thead><tr><th>玩家</th><th>日期</th><th>卡池</th><th>总抽</th><th>5★限定</th><th>4★</th><th>3★</th><th>2★</th><th>1★</th><th>UP</th><th>最后抽取</th></tr></thead><tbody id="draws"></tbody></table>
   </section>
 
   <section class="card">
@@ -97,15 +97,15 @@ th{color:#5b6b88;font-weight:600}
       <div><label>所属卡池ID</label><input id="ncPool" value="global" placeholder="global 或 normal/archive"></div>
       <div><label>权重（抽卡概率）</label><input id="ncWeight" type="number" value="100" min="0" max="100000"></div>
     </div>
-    <div class="bar"><label style="display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" id="ncUp" style="width:auto"> 设为UP</label><button class="primary" onclick="addCharacter()">＋ 添加角色</button><button class="danger" onclick="clearAllCharacters()">一键清空全部角色</button></div>
+    <div class="bar"><label style="display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" id="ncUp" style="width:auto"> 设为UP</label><label style="display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" id="ncLimited" style="width:auto"> 设为限定(5★)</label><button class="primary" onclick="addCharacter()">＋ 添加角色</button><button class="danger" onclick="clearAllCharacters()">一键清空全部角色</button></div>
 
     <div style="margin-top:16px;border-top:1px dashed #dbe3f0;padding-top:14px">
       <h3 style="font-size:13px;margin:0 0 8px">一键导入（特殊格式 JSON）</h3>
       <label>导入到卡池ID（角色 JSON 里未写 pool_id 时统一用这个）</label><input id="impPool" value="global" placeholder="global 或具体卡池ID">
       <label style="margin-top:8px">角色 JSON 数组（一键导入）</label>
-      <textarea id="impJson" style="min-height:90px" placeholder='[{"name":"星野","star":4,"is_up":1,"pool_id":"global","weight":100}]'></textarea>
+      <textarea id="impJson" style="min-height:90px" placeholder='[{"name":"星野","star":4,"is_up":1,"is_limited":0,"pool_id":"global","weight":100}]'></textarea>
       <div class="bar"><button class="primary" onclick="importCharacters()">一键导入角色</button><button class="ghost" onclick="copyPrompt()">复制特殊格式提示词</button></div>
-      <p class="subtle" style="margin:10px 0 6px">特殊格式：JSON 数组，每个角色含 <b>name</b>（名字）、<b>star</b>（1/2/3/4）、<b>is_up</b>（0/1）、<b>pool_id</b>（global 或卡池ID，可省略）、<b>weight</b>（抽卡权重，正整数，可省略默认100）。把下面这段提示词复制发给 AI，让它按此格式生成，再把返回的 JSON 一键导入：</p>
+      <p class="subtle" style="margin:10px 0 6px">特殊格式：JSON 数组，每个角色含 <b>name</b>（名字）、<b>star</b>（1/2/3/4）、<b>is_up</b>（0/1）、<b>is_limited</b>（0/1，限定=抽到显示5★）、<b>pool_id</b>（global 或卡池ID，可省略）、<b>weight</b>（抽卡权重，正整数，可省略默认100）。把下面这段提示词复制发给 AI，让它按此格式生成，再把返回的 JSON 一键导入：</p>
       <div class="prompt-box" id="aiPrompt">加载中…</div>
       <div class="bar"><button class="ghost" onclick="copyPrompt()">复制提示词</button></div>
       <div class="bar"><button class="ghost" onclick="exportData('characters','json')">导出角色 JSON</button><button class="ghost" onclick="exportData('characters','txt')">导出角色 TXT</button></div>
@@ -113,12 +113,13 @@ th{color:#5b6b88;font-weight:600}
   </section>
 
   <section class="card">
-    <h2>测试额度 <span class="subtle">每次领取不超过 48000 石头，可重复领取；发放到管理员当前 IP 对应的玩家</span></h2>
-    <div class="grid g2">
+    <h2>测试额度 <span class="subtle">每次领取不超过 48000 石头，可重复领取；可指定用户名发放（用户名不可重复），留空则发到管理员当前 IP 玩家</span></h2>
+    <div class="grid g3">
       <div><label>本次领取数量（1 - 48000）</label><input id="testAmt" type="number" value="48000" min="1" max="48000"></div>
-      <div><label>目标玩家 UID（留空=当前IP玩家）</label><input id="testUid" placeholder="可选"></div>
+      <div><label>目标玩家用户名</label><input id="testNick" placeholder="例如 张三（优先）"></div>
+      <div><label>或目标玩家 UID</label><input id="testUid" placeholder="可选"></div>
     </div>
-    <div class="bar"><button class="primary" onclick="grantStones()">领取测试额度</button></div>
+    <div class="bar"><button class="primary" onclick="grantStones()">发放测试额度</button></div>
   </section>
 
   <section class="card">
@@ -236,7 +237,8 @@ async function loadPools(){
         <div><label>开始时间（GMT+8）</label><input id="f${i}_start" type="datetime-local" value="${toLocalInput(p.startAt)}"></div>
         <div><label>结束时间（GMT+8）</label><input id="f${i}_end" type="datetime-local" value="${toLocalInput(p.endAt)}"></div>
       </div>
-      <div class="grid" style="margin-top:10px">
+      <div class="grid g3" style="margin-top:10px">
+        <div><label>5★限定 概率（0=关闭）</label><input id="f${i}_r5" value="${esc(p.r5||'0.000%')}"></div>
         <div><label>4★ 概率</label><input id="f${i}_r4" value="${esc(p.r4)}"></div>
         <div><label>3★ 概率</label><input id="f${i}_r3" value="${esc(p.r3)}"></div>
         <div><label>2★ 概率</label><input id="f${i}_r2" value="${esc(p.r2)}"></div>
@@ -258,7 +260,7 @@ function collect(i){
     id:$('#f'+i+'_id').value.trim(), name:$('#f'+i+'_name').value.trim(), type:$('#f'+i+'_type').value,
     enabled:$('#f'+i+'_enabled').value==='1', startAt:fromLocalInput($('#f'+i+'_start').value),
     endAt:fromLocalInput($('#f'+i+'_end').value), r4:$('#f'+i+'_r4').value, r3:$('#f'+i+'_r3').value,
-    r2:$('#f'+i+'_r2').value, upRate:$('#f'+i+'_upRate').value,
+    r2:$('#f'+i+'_r2').value, r5:$('#f'+i+'_r5').value, upRate:$('#f'+i+'_upRate').value,
     ups:JSON.parse($('#f'+i+'_ups').value||'[]'), note:$('#f'+i+'_note').value
   };
 }
@@ -277,14 +279,14 @@ async function addPool(){
   try{
     await api('/api/admin/pools',{method:'POST',body:JSON.stringify({
       id,name:id,type:'normal',enabled:0,startAt:now,endAt:now+7*86400000,
-      r4:'0.300%',r3:'2.700%',r2:'37.000%',upRate:'50%',ups:[],note:'新建卡池，请补全配置后启用'
+      r4:'0.300%',r3:'2.700%',r2:'37.000%',r5:'0.000%',upRate:'50%',ups:[],note:'新建卡池，请补全配置后启用'
     })});
     msg('已新增（默认关闭）',true); await loadPools();
   }catch(e){ msg(e.message); }
 }
 async function loadDraws(){
   const d=await api('/api/admin/draws?limit=200');
-  $('#draws').innerHTML=d.draws.map(r=>`<tr><td>${esc(r.nickname||r.uid.slice(0,8))}</td><td>${esc(r.day)}</td><td>${esc(r.pool_id)}</td><td><b>${r.total}</b></td><td style="color:#c2185b">${r.s4}</td><td style="color:#a970ff">${r.s3}</td><td style="color:#4a9eff">${r.s2}</td><td>${r.s1}</td><td>${r.ups}</td><td>${new Date(r.last_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>`).join('')||'<tr><td colspan="10">暂无记录</td></tr>';
+  $('#draws').innerHTML=d.draws.map(r=>`<tr><td>${esc(r.nickname||r.uid.slice(0,8))}</td><td>${esc(r.day)}</td><td>${esc(r.pool_id)}</td><td><b>${r.total}</b></td><td style="color:#c98a00;font-weight:700">${r.s5}</td><td style="color:#c2185b">${r.s4}</td><td style="color:#a970ff">${r.s3}</td><td style="color:#4a9eff">${r.s2}</td><td>${r.s1}</td><td>${r.ups}</td><td>${new Date(r.last_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>`).join('')||'<tr><td colspan="11">暂无记录</td></tr>';
 }
 /* ---- 角色管理 ---- */
 async function loadPoolsIntoSelector(){
@@ -303,9 +305,10 @@ async function loadCharacters(){
     const list=d.characters||[];
     $('#charList').innerHTML=list.map(c=>
       `<div class="char-row">
-        <span class="grow">${'★'.repeat(c.star)} <b>${esc(c.name)}</b> ${c.is_up?'<span class="chip up">UP</span>':''} <span class="chip">${esc(c.pool_id)}</span>${c.enabled?'':'<span class="chip off">停用</span>'}</span>
+        <span class="grow">${c.is_limited?'<span style="color:#c98a00;font-weight:800">★5 限定</span>':('★'.repeat(c.star))} <b>${esc(c.name)}</b> ${c.is_up?'<span class="chip up">UP</span>':''} ${c.is_limited?'<span class="chip" style="background:#fff3d6;color:#9a6a00">限定</span>':''} <span class="chip">${esc(c.pool_id)}</span>${c.enabled?'':'<span class="chip off">停用</span>'}</span>
         <label style="margin:0;display:flex;align-items:center;gap:4px">权重<input type="number" min="0" max="100000" value="${c.weight??100}" id="w${c.id}" style="width:78px;padding:5px 7px" title="同星级内抽到该卡的比例，越大越容易抽到，0=永不抽到"></label>
         <button class="ghost" onclick="saveWeight(${c.id})">改权重</button>
+        <button class="ghost" onclick="toggleLimited(${c.id},${c.is_limited?0:1})">${c.is_limited?'取消限定':'设限定'}</button>
         <button class="ghost" onclick="toggleChar(${c.id},${c.enabled?0:1})">${c.enabled?'停用':'启用'}</button>
         <button class="danger" onclick="delCharacter(${c.id})">删除</button>
       </div>`).join('')||'<div class="subtle">该卡池暂无角色</div>';
@@ -317,9 +320,9 @@ async function addCharacter(){
   try{
     await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
       name, star:Number($('#ncStar').value), pool_id:$('#ncPool').value.trim()||'global', is_up:$('#ncUp').checked,
-      weight:Number($('#ncWeight').value)
+      is_limited:$('#ncLimited').checked, weight:Number($('#ncWeight').value)
     })});
-    $('#ncName').value=''; msg('已添加角色',true); await loadCharacters();
+    $('#ncName').value=''; $('#ncLimited').checked=false; msg('已添加角色',true); await loadCharacters();
   }catch(e){ msg(e.message); }
 }
 async function saveWeight(id){
@@ -329,7 +332,7 @@ async function saveWeight(id){
     if(!c) return;
     const w=Number($('#w'+id).value);
     await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
-      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,enabled:!!c.enabled,weight:w
+      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,is_limited:!!c.is_limited,enabled:!!c.enabled,weight:w
     })});
     msg('权重已更新为 '+w,true); await loadCharacters();
   }catch(e){ msg(e.message); }
@@ -340,9 +343,20 @@ async function toggleChar(id,enabled){
     const c=(d.characters||[]).find(x=>x.id===id);
     if(!c) return;
     await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
-      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,enabled:!!enabled,weight:c.weight??100
+      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,is_limited:!!c.is_limited,enabled:!!enabled,weight:c.weight??100
     })});
     await loadCharacters();
+  }catch(e){ msg(e.message); }
+}
+async function toggleLimited(id,limited){
+  try{
+    const d=await api('/api/admin/characters');
+    const c=(d.characters||[]).find(x=>x.id===id);
+    if(!c) return;
+    await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
+      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,is_limited:!!limited,enabled:!!c.enabled,weight:c.weight??100
+    })});
+    msg(limited?'已设为限定(抽到显示5★)':'已取消限定',true); await loadCharacters();
   }catch(e){ msg(e.message); }
 }
 async function delCharacter(id){
@@ -379,11 +393,12 @@ async function copyPrompt(){
 async function grantStones(){
   const amount=Number($('#testAmt').value);
   const uid=$('#testUid').value.trim();
+  const nickname=$('#testNick').value.trim();
   if(!amount||amount<1) return msg('请输入有效额度');
   if(amount>48000) return msg('每次领取不能超过 48000 石头');
   try{
-    const d=await api('/api/admin/test-stones',{method:'POST',body:JSON.stringify({amount,uid})});
-    msg(`已发放 ${d.amount} 石头给玩家 ${d.uid.slice(0,8)}`,true);
+    const d=await api('/api/admin/test-stones',{method:'POST',body:JSON.stringify({amount,uid,nickname})});
+    msg(`已发放 ${d.amount} 石头给玩家 ${d.nickname||d.uid.slice(0,8)}`,true);
   }catch(e){ msg(e.message); }
 }
 /* ---- 背包管理 & 导出 ---- */

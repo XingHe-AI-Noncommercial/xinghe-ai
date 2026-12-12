@@ -12,8 +12,10 @@ export function rollOne(pool, pity) {
     return { star, pity: 0, pityHit: true };
   }
   const r = randInt(PPM);
-  const a = pool.r4, b = a + pool.r3, c = b + pool.r2;
-  const star = r < a ? 4 : r < b ? 3 : r < c ? 2 : 1;
+  // r5 为 5★（限定）独立概率，排在最前；其后依次 4★/3★/2★，余下为 1★
+  const r5 = Math.max(0, Number(pool.r5) || 0);
+  const a = r5, b = a + pool.r4, c = b + pool.r3, d = c + pool.r2;
+  const star = r < a ? 5 : r < b ? 4 : r < c ? 3 : r < d ? 2 : 1;
   return { star, pity: star >= 3 ? 0 : next, pityHit: false };
 }
 
@@ -29,6 +31,7 @@ export function applyTenPullGuarantee(results) {
 // 按角色权重在同星级内加权随机：管理员可调整每张卡的权重来改变抽到它的概率。
 // weight<=0 的角色不会被抽到；若整组权重都为 0，则退化为均匀随机兜底。
 function pickWeighted(chars) {
+  if (!chars.length) return { name: '未知', star: 1, is_up: 0 };
   let total = 0;
   for (const c of chars) total += Math.max(0, Math.round(Number(c.weight) || 0));
   if (total <= 0) return chars[randInt(chars.length)];
@@ -42,9 +45,12 @@ function pickWeighted(chars) {
 
 export function roll(pool, count, pity, characters, selectedUp) {
   const byStar = {};
+  const limited = [];
   for (const c of characters) {
+    if (c.is_limited) { limited.push(c); continue; } // 限定只走 5★ 通道，不作为普通星级重复出现
     (byStar[c.star] ||= []).push(c);
   }
+  const hasLimited = limited.length > 0;
   const ups = Array.isArray(pool.ups) ? pool.ups.map(x => x.name) : [];
   const sel = selectedUp ? String(selectedUp) : '';
   // 档案/周年庆池：玩家从两个 UP 中选一个，被选中的角色获得 up_rate 概率提升（定向 UP）
@@ -54,20 +60,32 @@ export function roll(pool, count, pity, characters, selectedUp) {
   for (let i = 0; i < count; i++) {
     const one = rollOne(pool, curPity);
     curPity = one.pity;
-    const poolChars = byStar[one.star] || byStar[1];
+    let star = one.star;
     let ch;
-    const selHit = sel && poolChars.some(c => c.name === sel);
-    if (one.star === 4 && selHit && randInt(PPM) < boost) {
-      // 定向 UP 命中：直接给玩家选中的那个 UP
-      ch = poolChars.find(c => c.name === sel);
+    if (star === 5) {
+      // 5★ 必为「限定」角色：从限定名单按权重抽；若无任何限定角色则降级为 4★
+      if (hasLimited) {
+        ch = pickWeighted(limited);
+      } else {
+        star = 4;
+        ch = pickWeighted(byStar[4] || byStar[1]);
+      }
     } else {
-      // 同星级内按管理员设置的权重抽取（权重影响所有玩家抽到各卡的概率）
-      ch = pickWeighted(poolChars);
+      const poolChars = byStar[star] || byStar[1];
+      const selHit = sel && poolChars.some(c => c.name === sel);
+      if (star === 4 && selHit && randInt(PPM) < boost) {
+        // 定向 UP 命中：直接给玩家选中的那个 UP
+        ch = poolChars.find(c => c.name === sel);
+      } else {
+        // 同星级内按管理员设置的权重抽取（权重影响所有玩家抽到各卡的概率）
+        ch = pickWeighted(poolChars);
+      }
     }
     out.push({
-      star: one.star,
+      star,
       name: ch.name,
-      isUp: one.star === 4 && ups.includes(ch.name) ? 1 : 0,
+      isUp: (star === 5 || (star === 4 && ups.includes(ch.name))) ? 1 : 0,
+      isLimited: star === 5 ? 1 : 0,
       selectedUp: sel && ch.name === sel ? 1 : 0,
       pityHit: !!one.pityHit
     });

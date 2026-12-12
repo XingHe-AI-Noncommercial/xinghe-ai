@@ -216,6 +216,8 @@ h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
 .q3 .back{background:linear-gradient(160deg,#4a2b8f,#a970ff);border-color:#d3b0ff;box-shadow:0 0 18px rgba(169,112,255,.9)}
 .q3 .back::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 12%,rgba(255,255,255,.55) 15%,transparent 18% 40%,rgba(255,255,255,.4) 43%,transparent 46% 70%,rgba(255,255,255,.5) 73%,transparent 76%);animation:spin 3s linear infinite}
 .q4 .back{border-color:#fff;background:linear-gradient(120deg,var(--q4a),var(--q4b),var(--q4c),var(--q4a));background-size:300% 300%;animation:rainbow 3s ease infinite,float 1.8s ease-in-out infinite alternate;box-shadow:0 0 26px rgba(255,120,190,.95)}
+.q5 .back{border-color:#fff8d0;background:linear-gradient(120deg,#ffb300,#fff3b0,#ff8a00,#ffd36e,#ffb300);background-size:300% 300%;animation:rainbow 2.2s ease infinite,float 1.4s ease-in-out infinite alternate;box-shadow:0 0 34px rgba(255,190,60,1),0 0 60px rgba(255,120,0,.6)}
+#showcase.s5 .sc-card{border-color:#fff3b0;box-shadow:0 0 0 3px rgba(255,179,0,.9),0 0 46px rgba(255,190,60,.95)}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes breathe{to{box-shadow:0 0 26px rgba(169,112,255,1)}}
 @keyframes breatheBlue{to{box-shadow:0 0 26px rgba(74,158,255,1)}}
@@ -414,7 +416,7 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
   <div id="flash"><div class="big" id="flashName">★4</div><div class="cap">新品登场</div></div>
   <div class="layer" id="starShow" hidden>
     <div class="ss-inner">
-      <div class="ss-label">彩 卡 登 场</div>
+      <div class="ss-label" id="ssLabel">彩 卡 登 场</div>
       <div class="ss-card">
         <div class="ss-art" id="ssArt"></div>
         <div class="ss-foot"><div class="n" id="ssName"></div><div class="s" id="ssStars">★★★★</div><div class="ss-up" id="ssUp">UP</div></div>
@@ -437,7 +439,9 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
 const $ = s => document.querySelector(s);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const STARS = {1:'★',2:'★★',3:'★★★',4:'★★★★'};
+const STARS = {1:'★',2:'★★',3:'★★★',4:'★★★★',5:'★★★★★'};
+// 星级配色：5★ 限定用金橙渐变高亮，区别于 4★ 彩卡
+const STAR_COLOR = ['','#8a97ad','#4a9eff','#a970ff','#ff5fa2','#ffb300'];
 let pools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null, selectedUp = '';
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1900); }
@@ -469,12 +473,12 @@ async function refreshBag(){
     bagItems=d.items||[];
     bagGroups=d.grouped||[];
     const b=d.byStar||{};
-    $('#bagStats').textContent=`共 ${d.count} 张 · ${bagGroups.length} 种角色　★4×${b[4]||0} ★3×${b[3]||0} ★2×${b[2]||0} ★1×${b[1]||0}`;
+    $('#bagStats').textContent=`共 ${d.count} 张 · ${bagGroups.length} 种角色　★5×${b[5]||0} ★4×${b[4]||0} ★3×${b[3]||0} ★2×${b[2]||0} ★1×${b[1]||0}`;
     // 按角色名合并显示：每种角色一条，显示张数；点"展开"可逐张删除
     $('#bagList').innerHTML=bagGroups.map((g,i)=>
       `<div class="bag-item"><div onclick="toggleBagGroup(${i})" style="cursor:pointer;flex:1;min-width:0">`+
       `<div class="n">${esc(g.name)}${g.is_up?' <span style="color:#c2185b">UP</span>':''} <span style="color:#0a9d5a;font-size:11px">×${g.count}</span></div>`+
-      `<div class="m"><span class="star" style="color:${['','#8a97ad','#4a9eff','#a970ff','#c2185b'][g.star]}">${STARS[g.star]}</span> · ${esc(g.pool_name||'')} · <span class="exp-hint">展开 ▾</span></div></div>`+
+      `<div class="m"><span class="star" style="color:${STAR_COLOR[g.star]}">${STARS[g.star]}${g.star===5?' 限定':''}</span> · ${esc(g.pool_name||'')} · <span class="exp-hint">展开 ▾</span></div></div>`+
       `<button class="del" onclick="toggleBagGroup(${i})">管理</button></div>`+
       `<div class="bag-detail" id="bgd${i}" hidden></div>`
     ).join('')||'<div style="grid-column:1/-1;text-align:center;color:#7a89a5;padding:30px 0">背包还是空的，去抽卡吧</div>';
@@ -516,7 +520,7 @@ function remainText(endAt){
 
 function renderTop(){
   if(!me) return;
-  $('#stoneNum').textContent = me.stones.toLocaleString();
+  $('#stoneNum').textContent = me.infinite?'∞':me.stones.toLocaleString();
   $('#nick').textContent = me.nickname;
   $('#sparkTxt').textContent = '招募点数 '+me.spark+' / 200'+(me.totalPulls>=200?'（可兑换）':'');
   const done = me.signDate === todayStr();
@@ -544,7 +548,7 @@ function activeCard(p){
     <div class="pool-desc">${esc(p.note||'')}</div>
     <div class="ups">${upsHtml(p)}</div>
     <div class="remain">⏳ <b data-end="${p.endAt}">${remainText(p.endAt)}</b></div>
-    <div class="rates"><div class="rate">4★ <b>${p.rates.r4}</b></div><div class="rate">3★ <b>${p.rates.r3}</b></div></div>
+    <div class="rates"><div class="rate">4★ <b>${p.rates.r4}</b></div><div class="rate">3★ <b>${p.rates.r3}</b></div>${p.rates.r5&&p.rates.r5!=='0.000%'?`<div class="rate" style="color:#ffb300">5★限定 <b>${p.rates.r5}</b></div>`:''}</div>
     <button class="btn ${archive?'gold':''}" onclick="event.stopPropagation();enter('${p.id}')">进入招募</button></div>`;
 }
 function readyCard(type){
@@ -602,8 +606,9 @@ function renderGacha(){
   const isFes = cur.type==='festival';
   const fesLine = isFes ? `　｜　<b style="color:#ffd97a">周年庆：4★ 概率翻倍</b>` : '';
   const pickLine = cur.selectUp ? `　｜　已定向 UP：<b>${esc(selectedUp||'—')}</b>` : '';
+  const r5Line = (cur.rates.r5&&cur.rates.r5!=='0.000%')?`<br><span style="color:#ffd97a">★5 限定 <b>${cur.rates.r5}</b>　｜　5★ 必为管理员指定的限定角色</span>`:'';
   $('#infoBox').innerHTML =
-    `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}<br>`+
+    `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}${r5Line}<br>`+
     `第 100 抽必出彩，其中 ${cur.upRate} 升为 4★　｜　200 抽天井　｜　十连保底：至少九白一蓝${pickLine}<br>`+
     `本池距彩保底：<b>${100-pit}</b> 抽　｜　单抽 120 / 十连 1200 stones`;
 }
@@ -619,7 +624,7 @@ function closeSwitch(){ $('#switch').hidden=true; }
 function ask(n){
   if(busy) return;
   const cost = n===10?1200:120;
-  if(me.stones < cost){ toast('stones 不足，请先签到'); return; }
+  if(!me.infinite && me.stones < cost){ toast('stones 不足，请先签到'); return; }
   pending=n; $('#confirmTxt').textContent=`将消耗 ${cost} stones 进行 ${n} 回招募，是否继续？`; $('#confirm').hidden=false;
 }
 function closeConfirm(){ $('#confirm').hidden=true; }
@@ -671,8 +676,8 @@ async function play(result, cost, d){
   await signPhase(); await backPhase(result); await flipPhase(result);
   $('#flash').classList.remove('on'); $('#skipBtn').hidden=true;
   $('#sumTxt').innerHTML =
-    `本次获得 ${result.length} 张卡　`+[1,2,3,4].map(s=>`${s}★×${result.filter(r=>r.star===s).length}`).join('　')+
-    `<br>卡池：${d.poolName}　｜　消耗 ${cost} stones　｜　余额 ${d.stones.toLocaleString()}`+
+    `本次获得 ${result.length} 张卡　`+[5,4,3,2,1].map(s=>`${s}★×${result.filter(r=>r.star===s).length}`).filter(t=>!t.endsWith('×0')).join('　')+
+    `<br>卡池：${d.poolName}　｜　${d.infinite?'不限余额':'消耗 '+cost+' stones　｜　余额 '+d.stones.toLocaleString()}`+
     `<br>本池距彩保底：${100-(d.pity||0)} 抽`+
     (me.spark===0 && me.totalPulls>0 ? '<br><b style="color:#ffd97a">招募点数已满，可兑换</b>':'');
   show('finish');
@@ -689,9 +694,11 @@ function showStarCard(r, idx, total){
     starResolve=resolve;
     $('#ssArt').textContent = r.name;
     $('#ssName').textContent = r.name;
-    $('#ssStars').textContent = STARS[r.star] + (r.isUp?' UP':'');
+    $('#ssStars').textContent = STARS[r.star] + (r.star===5?' 限定':(r.isUp?' UP':''));
+    $('#ssStars').style.color = STAR_COLOR[r.star];
     $('#ssUp').style.display = r.isUp?'block':'none';
-    $('#ssCount').textContent = `彩卡 ${idx} / ${total}`;
+    $('#ssLabel').textContent = r.star===5?'限 定 登 场':'彩 卡 登 场';
+    $('#ssCount').textContent = `${r.star===5?'限定':'彩卡'} ${idx} / ${total}`;
     show('starShow');
     const inner=$('#starShow .ss-inner'); inner.style.animation='none'; void inner.offsetWidth; inner.style.animation='';
     let finished=false;
@@ -708,7 +715,7 @@ function showShowcase(r, idx, total){
     $('#scArt').textContent=r.name;
     $('#scName').textContent=r.name;
     $('#scStars').textContent=STARS[r.star]+(r.isUp?' UP':'');
-    $('#scStars').style.color=['','#8a97ad','#4a9eff','#a970ff','#c2185b'][r.star];
+    $('#scStars').style.color=STAR_COLOR[r.star];
     $('#scUp').style.display=r.isUp?'block':'none';
     $('#scCount').textContent=`第 ${idx} / ${total} 张`;
     $('#scTip').textContent='点击任意处继续 ▸';
@@ -745,30 +752,30 @@ async function backPhase(result){
   const g=$('#grid'); g.innerHTML='';
   result.forEach((r,i)=>{
     const d=document.createElement('div'); d.className='card q'+r.star; d.style.animationDelay=(i*0.07)+'s';
-    d.innerHTML=`<div class="inner"><div class="face back"></div><div class="face front"><div class="nm">${esc(r.name)}</div><div class="st" style="color:${['','#8a97ad','#4a9eff','#a970ff','#ff5fa2'][r.star]}">${STARS[r.star]}${r.isUp?' UP':''}</div></div></div>`;
+    d.innerHTML=`<div class="inner"><div class="face back"></div><div class="face front"><div class="nm">${esc(r.name)}</div><div class="st" style="color:${STAR_COLOR[r.star]}">${STARS[r.star]}${r.star===5?' 限定':(r.isUp?' UP':'')}</div></div></div>`;
     g.appendChild(d);
   });
   show('grid-layer');
   if(skipReveal) return;
-  if(result.some(r=>r.star===4)){ $('#flash').classList.add('on'); await wait(300); $('#flash').classList.remove('on'); }
+  if(result.some(r=>r.star>=4)){ $('#flash').classList.add('on'); await wait(300); $('#flash').classList.remove('on'); }
   await wait(700);
 }
 async function flipPhase(result){
   const cards=[...document.querySelectorAll('#grid .card')];
   // 若已跳过：一键展示所有卡面，不再逐张演出
   if(skipReveal){ cards.forEach(c=>c.classList.add('flipped')); return; }
-  const goldCards=result.filter(r=>r.star===4).length;
+  const goldCards=result.filter(r=>r.star>=4).length;
   let starNo=0;
   // 按抽卡顺序逐张揭晓（第 1 张 → 第 10 张）
   for(let i=0;i<result.length;i++){
     if(skipReveal){ cards.forEach(c=>c.classList.add('flipped')); return; }
     const card=cards[i], r=result[i]; card.classList.add('flipped');
     if(r.star===3){ document.body.classList.add('shake'); setTimeout(()=>document.body.classList.remove('shake'),300); }
-    if(r.star===4){
+    if(r.star>=4){
       starNo++;
-      $('#flashName').textContent='★4'; $('#flash').classList.add('on'); await wait(1150); $('#flash').classList.remove('on');
+      $('#flashName').textContent = r.star===5?'★5 限定':'★4'; $('#flash').classList.add('on'); await wait(1150); $('#flash').classList.remove('on');
       if(skipReveal){ cards.forEach(c=>c.classList.add('flipped')); return; }
-      await showStarCard(r, starNo, goldCards); // 彩卡专场：绚烂特效展示
+      await showStarCard(r, starNo, goldCards); // 彩卡/限定专场：绚烂特效展示
     } else {
       await showShowcase(r, i+1, result.length); // 普通卡：单独特写，光效朴素
     }
@@ -912,13 +919,13 @@ function renderRankList(){
   $('#rankDate').textContent=rankData.day+' · 北京时间 · 每类只显示前 5 名';
   const rows=rankData[rankKey]||[];
   const myUid=rankData.me && me ? me.uid : '';
-  const unit=rankKey==='earn'?'stones':(rankKey==='draw'?'抽':'张');
+  const unit=rankKey==='earn'?'stones':(rankKey==='draw'?'抽':'分');
   $('#rankList').innerHTML=rows.length? rows.map(r=>
     `<div class="rank-row${r.uid&&r.uid===myUid?' me':''}"><span class="rk r${r.rank}">${r.rank<=3?['🥇','🥈','🥉'][r.rank-1]:r.rank}</span>`+
     `<span class="rname">${esc(r.nickname)}${r.uid&&r.uid===myUid?'（我）':''}</span><span class="rval">${r.value.toLocaleString()} ${unit}</span></div>`
   ).join(''):'<div class="rank-empty">今日还没有记录，快来当第一名吧 ✨</div>';
   const m=rankData.me||{};
-  $('#rankMe').innerHTML=`📊 我的今日战绩：赚钱 <b>${(m.earn||0).toLocaleString()}</b>（小游戏 ${(m.gameEarn||0).toLocaleString()} + 签到 ${(m.sign||0).toLocaleString()}）　·　抽卡 <b>${m.draw||0}</b> 张　·　彩卡 <b>${m.lucky||0}</b> 张`;
+  $('#rankMe').innerHTML=`📊 我的今日战绩：赚钱 <b>${(m.earn||0).toLocaleString()}</b>（小游戏 ${(m.gameEarn||0).toLocaleString()} + 签到 ${(m.sign||0).toLocaleString()} + 发放 ${(m.grantEarn||0).toLocaleString()}）　·　抽卡 <b>${m.draw||0}</b> 张　·　欧皇分 <b>${m.lucky||0}</b>`;
 }
 
 (async function init(){
