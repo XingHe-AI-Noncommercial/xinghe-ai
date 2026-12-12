@@ -1,5 +1,5 @@
 import { randomHex, hashPassword, verifyPassword, parseCookies, makeCookie, randInt } from './crypto.js';
-import { roll, pct, ppmFromPct } from './gacha.js';
+import { roll, decideReveal, pct, ppmFromPct } from './gacha.js';
 
 const PPM = 1000000;
 const DEFAULT_STONES = 24000;
@@ -272,8 +272,9 @@ async function draw(request, env, uid, adminMode = false) {
   const pool = pools[0];
 
   const cost = DRAW_COST[count];
-  const { results: users } = await env.DB.prepare('SELECT stones FROM users WHERE uid=?').bind(uid).all();
+  const { results: users } = await env.DB.prepare('SELECT stones,total_pulls FROM users WHERE uid=?').bind(uid).all();
   if (!users.length) return fail('玩家不存在', 404);
+  const totalBefore = users[0].total_pulls || 0;
   // 管理员登录态石头无限：不校验余额、不扣费
   if (!adminMode && users[0].stones < cost) return fail('石头不足，请先签到或领取测试额度');
 
@@ -290,6 +291,8 @@ async function draw(request, env, uid, adminMode = false) {
   if (!upNames.includes(selectedUp)) selectedUp = '';
 
   const outcome = roll(pool, count, pity, characters, selectedUp);
+  // 签名预告光色 + 蓝转彩：服务端判定，前端只按此演出（SQL 结构不变）
+  const reveal = decideReveal(outcome.results, characters, pool, totalBefore);
 
   const stmts = [
     // 管理员不扣石头；普通玩家扣费
@@ -310,7 +313,7 @@ async function draw(request, env, uid, adminMode = false) {
   await env.DB.batch(stmts);
 
   const profile = await getProfile(env, uid, adminMode);
-  return reply({ results: outcome.results, cost, poolName: pool.name, stones: profile.stones, infinite: !!adminMode, pity: outcome.pity, profile });
+  return reply({ results: outcome.results, cost, poolName: pool.name, stones: profile.stones, infinite: !!adminMode, pity: outcome.pity, reveal: reveal.reveal, blueToGold: reveal.blueToGold, guaranteed: reveal.guaranteed, totalPulls: profile.totalPulls, profile });
 }
 
 /* ================= 背包 ================= */
