@@ -39,12 +39,15 @@ th{color:#5b6b88;font-weight:600}
 <header><b>招募管理端</b><span id="who"></span></header>
 
 <div id="login" class="card">
-  <h2>管理员登录</h2>
+  <h2 id="authTitle">管理员登录</h2>
   <div id="loginErr" class="err" style="display:none"></div>
-  <label>账号</label><input id="lgUser" value="admin" autocomplete="username">
+  <label>用户名</label><input id="lgUser" autocomplete="username">
   <label style="margin-top:10px">密码</label><input id="lgPass" type="password" autocomplete="current-password">
-  <div class="bar"><button class="primary" onclick="login()">登录</button></div>
-  <p style="font-size:12px;color:#8a97ad;margin-top:14px">默认账号 admin / Admin@123456</p>
+  <div id="regRow" style="display:none">
+    <label style="margin-top:10px">确认密码</label><input id="lgPass2" type="password" autocomplete="new-password">
+  </div>
+  <div class="bar"><button class="primary" id="authBtn" onclick="submitAuth()">登录</button></div>
+  <p id="authHint" style="font-size:12px;color:#8a97ad;margin-top:14px"></p>
 </div>
 
 <main id="main" style="display:none">
@@ -74,6 +77,15 @@ th{color:#5b6b88;font-weight:600}
     </div>
   </section>
 
+  <section class="card" style="border:1px solid #f3c5c5">
+    <h2 style="color:#a02020">注销管理员账户</h2>
+    <p style="font-size:12px;color:#8a6a6a;margin:0 0 10px">删除后本系统将回到"未注册"状态，需重新注册管理员才能再次进入后台。此操作不可撤销。</p>
+    <div class="grid g2">
+      <div><label>输入当前密码以确认</label><input id="delPass" type="password"></div>
+      <div style="display:flex;align-items:flex-end"><button class="danger" onclick="deleteAccount()">永久注销账户</button></div>
+    </div>
+  </section>
+
   <div class="bar"><button class="danger" onclick="logout()">退出登录</button></div>
 </main>
 
@@ -93,12 +105,43 @@ function toLocalInput(ms){
 }
 function fromLocalInput(v){ return new Date(v+':00+08:00').getTime(); }
 
-async function login(){
+let authMode='login'; // login | register
+function setAuthMode(mode){
+  authMode=mode;
+  const reg=mode==='register';
+  $('#authTitle').textContent=reg?'注册管理员':'管理员登录';
+  $('#authBtn').textContent=reg?'注册并进入':'登录';
+  $('#regRow').style.display=reg?'block':'none';
+  $('#authHint').textContent=reg?'本系统仅允许一个管理员账户，首次使用请注册。':'';
+}
+async function submitAuth(){
+  $('#loginErr').style.display='none';
+  const username=$('#lgUser').value.trim(), password=$('#lgPass').value;
+  if(authMode==='register'){
+    if($('#lgPass2').value!==password){ return showAuthErr('两次输入的密码不一致'); }
+    if(password.length<8){ return showAuthErr('密码至少 8 位'); }
+    try{
+      const d=await api('/api/admin/register',{method:'POST',body:JSON.stringify({username,password})});
+      enterMain(d.username);
+    }catch(e){ showAuthErr(e.message); }
+  }else{
+    try{
+      const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username,password})});
+      enterMain(d.username);
+    }catch(e){ showAuthErr(e.message); }
+  }
+}
+function showAuthErr(m){ const e=$('#loginErr'); e.style.display='block'; e.textContent=m; }
+function enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadPools(),loadDraws()]); }
+async function deleteAccount(){
+  const pw=$('#delPass').value;
+  if(!pw) return msg('请输入当前密码');
+  if(!confirm('确定要永久注销管理员账户吗？此操作不可撤销，注销后需重新注册。')) return;
   try{
-    const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('#lgUser').value,password:$('#lgPass').value})});
-    $('#who').textContent=d.username; $('#login').style.display='none'; $('#main').style.display='block';
-    await Promise.all([loadPools(),loadDraws()]);
-  }catch(e){ $('#loginErr').style.display='block'; $('#loginErr').textContent=e.message; }
+    await api('/api/admin/account',{method:'DELETE',body:JSON.stringify({password:pw})});
+    alert('管理员账户已注销，即将返回注册页');
+    location.reload();
+  }catch(e){ msg(e.message); }
 }
 async function logout(){ await api('/api/admin/logout',{method:'POST',body:'{}'}); location.reload(); }
 
@@ -175,8 +218,13 @@ async function changePw(){
   }catch(e){ msg(e.message); }
 }
 (async function(){
-  try{ await api('/api/admin/session'); $('#who').textContent='已登录'; $('#login').style.display='none'; $('#main').style.display='block'; await Promise.all([loadPools(),loadDraws()]); }
-  catch(_){}
+  // 先看是否已登录
+  try{ const me=await api('/api/admin/session'); enterMain(me.username||'已登录'); return; }catch(_){}
+  // 未登录：根据是否已注册管理员，切换注册/登录表单
+  try{
+    const s=await api('/api/admin/status');
+    setAuthMode(s.registered?'login':'register');
+  }catch(_){ setAuthMode('login'); }
 })();
 </script>
 </body>

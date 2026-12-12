@@ -7,9 +7,8 @@ const SIGNIN_BONUS = 24000;
 const DRAW_COST = { 1: 120, 10: 1200 };
 const ADMIN_COOKIE = 'ba_admin_session';
 const USER_COOKIE = 'ba_uid';
-// 内置默认管理员校验：兼容线上数据库尚未初始化/种子不一致的情况
-const DEFAULT_ADMIN_USER = 'admin';
-const DEFAULT_ADMIN_HASH = 'pbkdf2$100000$8019eab352008b086765e7b087f56723$182adce78f3f2c3b7555e75e3815000e7d6d78b1f4e27fc4e799644174cc6f25';
+// 种子遗留的占位管理员 created_at=0，允许注册时覆盖；真正注册的 created_at>0
+const SEED_ADMIN_CREATED_AT = 0;
 
 function reply(data, status = 200, opts = {}) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -150,26 +149,68 @@ function adminCookie(token, secure, maxAge = 86400 * 7) {
   return makeCookie(ADMIN_COOKIE, token, { secure, maxAge });
 }
 
+// 是否存在“真实注册”的管理员（种子占位 created_at=0 不算已注册）
+async function realAdminCount(env) {
+  const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM admins WHERE created_at > ?').bind(SEED_ADMIN_CREATED_AT).all();
+  return results[0] ? Number(results[0].n) : 0;
+}
+async function adminStatus(env) {
+  const n = await realAdminCount(env);
+  return reply({ registered: n > 0 });
+}
+async function adminRegister(request, env) {
+  const n = await realAdminCount(env);
+  if (n > 0) return fail('已存在管理员，无法重复注册', 409);
+  const b = await bodyOf(request);
+  const username = String(b.username || '').trim();
+  const password = String(b.password || '');
+  if (!/^[A-Za-z0-9_\u4e00-\u9fa5]{3,20}$/.test(username)) return fail('用户名需 3-20 位字母/数字/下划线/中文');
+  if (password.length < 8) return fail('密码至少 8 位');
+  const hash = await hashPassword(password);
+  const now = Date.now();
+  // 覆盖种子占位记录（id=1，created_at=0）或新建
+  const { results } = await env.DB.prepare('SELECT id FROM admins WHERE created_at <= ? ORDER BY id LIMIT 1').bind(SEED_ADMIN_CREATED_AT).all();
+  let adminId;
+  if (results.length) {
+    adminId = results[0].id;
+    await env.DB.prepare('UPDATE admins SET username=?, password_hash=?, created_at=? WHERE id=?')
+      .bind(username, hash, now, adminId).run();
+  } else {
+    await env.DB.prepare('INSERT INTO admins (username,password_hash,created_at) VALUES (?,?,?)')
+      .bind(username, hash, now).run();
+    const got = await env.DB.prepare('SELECT id FROM admins WHERE username=? ORDER BY id DESC LIMIT 1').bind(username).all();
+    adminId = got.results[0].id;
+  }
+  const token = randomHex(32);
+  await env.DB.prepare('INSERT INTO admin_sessions (token,admin_id,expires_at) VALUES (?,?,?)')
+    .bind(token, adminId, now + 86400 * 7 * 1000).run();
+  return reply({ ok: true, username }, 200, { setCookie: adminCookie(token, isSecure(request)) });
+}
+async function adminDeleteSelf(request, env, admin) {
+  const b = await bodyOf(request);
+  const password = String(b.password || '');
+  const { results } = await env.DB.prepare('SELECT password_hash FROM admins WHERE id=?').bind(admin.id).all();
+  if (!results.length || !(await verifyPassword(password, results[0].password_hash))) return fail('密码错误，无法注销', 401);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id=?').bind(admin.id),
+    env.DB.prepare('DELETE FROM admins WHERE id=?').bind(admin.id)
+  ]);
+  return reply({ ok: true }, 200, { setCookie: makeCookie(ADMIN_COOKIE, '', { maxAge: 0 }) });
+}
 async function adminLogin(request, env) {
   const b = await bodyOf(request);
   const username = String(b.username || '');
   const password = String(b.password || '');
-  const { results } = await env.DB.prepare('SELECT id,username,password_hash FROM admins WHERE username=?').bind(username).all();
-  const dbOk = results.length && (await verifyPassword(password, results[0].password_hash));
-  // 数据库无此管理员、或哈希不匹配时，回退校验内置默认凭据；用户改过密码后仍以数据库为准。
-  const defaultOk = username === DEFAULT_ADMIN_USER && (await verifyPassword(password, DEFAULT_ADMIN_HASH));
-  if (!dbOk && !defaultOk) return fail('账号或密码错误', 401);
-  // 数据库里没有 admin 记录时补建一条，保证 session 外键与改密流程正常。
-  let adminId = results.length ? results[0].id : null;
-  if (!adminId) {
-    await env.DB.prepare('INSERT INTO admins (id,username,password_hash,created_at) VALUES (1,?,?,0)')
-      .bind(DEFAULT_ADMIN_USER, DEFAULT_ADMIN_HASH).run();
-    adminId = 1;
+  // created_at>0 才是真实注册的管理员，种子占位(created_at=0)不可登录
+  const { results } = await env.DB.prepare('SELECT id,username,password_hash FROM admins WHERE username=? AND created_at>?')
+    .bind(username, SEED_ADMIN_CREATED_AT).all();
+  if (!results.length || !(await verifyPassword(password, results[0].password_hash))) {
+    return fail('账号或密码错误', 401);
   }
   const token = randomHex(32);
   await env.DB.prepare('INSERT INTO admin_sessions (token,admin_id,expires_at) VALUES (?,?,?)')
-    .bind(token, adminId, Date.now() + 86400 * 7 * 1000).run();
-  return reply({ ok: true, username: username }, 200,
+    .bind(token, results[0].id, Date.now() + 86400 * 7 * 1000).run();
+  return reply({ ok: true, username: results[0].username }, 200,
     { setCookie: adminCookie(token, isSecure(request)) });
 }
 async function adminLogout(request, env) {
@@ -279,7 +320,9 @@ async function route(request, env) {
       return res;
     }
 
-    // 管理端接口
+    // 管理端接口（公开）
+    if (pathname === '/api/admin/status' && method === 'GET') return adminStatus(env);
+    if (pathname === '/api/admin/register' && method === 'POST') return adminRegister(request, env);
     if (pathname === '/api/admin/login' && method === 'POST') return adminLogin(request, env);
     if (pathname === '/api/admin/logout' && method === 'POST') return adminLogout(request, env);
     if (pathname === '/api/admin/session' && method === 'GET') {
@@ -295,6 +338,7 @@ async function route(request, env) {
       if (toggle && method === 'POST') return adminTogglePool(env, toggle[1]);
       if (pathname === '/api/admin/draws' && method === 'GET') return adminDraws(env, searchParams.get('limit'));
       if (pathname === '/api/admin/password' && method === 'POST') return changeAdminPassword(request, env, admin);
+      if (pathname === '/api/admin/account' && method === 'DELETE') return adminDeleteSelf(request, env, admin);
       return fail('接口不存在', 404);
     }
     return fail('接口不存在', 404);

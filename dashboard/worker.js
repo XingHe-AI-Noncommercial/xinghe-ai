@@ -640,12 +640,15 @@ th{color:#5b6b88;font-weight:600}
 <header><b>招募管理端</b><span id="who"></span></header>
 
 <div id="login" class="card">
-  <h2>管理员登录</h2>
+  <h2 id="authTitle">管理员登录</h2>
   <div id="loginErr" class="err" style="display:none"></div>
-  <label>账号</label><input id="lgUser" value="admin" autocomplete="username">
+  <label>用户名</label><input id="lgUser" autocomplete="username">
   <label style="margin-top:10px">密码</label><input id="lgPass" type="password" autocomplete="current-password">
-  <div class="bar"><button class="primary" onclick="login()">登录</button></div>
-  <p style="font-size:12px;color:#8a97ad;margin-top:14px">默认账号 admin / Admin@123456</p>
+  <div id="regRow" style="display:none">
+    <label style="margin-top:10px">确认密码</label><input id="lgPass2" type="password" autocomplete="new-password">
+  </div>
+  <div class="bar"><button class="primary" id="authBtn" onclick="submitAuth()">登录</button></div>
+  <p id="authHint" style="font-size:12px;color:#8a97ad;margin-top:14px"></p>
 </div>
 
 <main id="main" style="display:none">
@@ -675,6 +678,15 @@ th{color:#5b6b88;font-weight:600}
     </div>
   </section>
 
+  <section class="card" style="border:1px solid #f3c5c5">
+    <h2 style="color:#a02020">注销管理员账户</h2>
+    <p style="font-size:12px;color:#8a6a6a;margin:0 0 10px">删除后本系统将回到"未注册"状态，需重新注册管理员才能再次进入后台。此操作不可撤销。</p>
+    <div class="grid g2">
+      <div><label>输入当前密码以确认</label><input id="delPass" type="password"></div>
+      <div style="display:flex;align-items:flex-end"><button class="danger" onclick="deleteAccount()">永久注销账户</button></div>
+    </div>
+  </section>
+
   <div class="bar"><button class="danger" onclick="logout()">退出登录</button></div>
 </main>
 
@@ -694,12 +706,43 @@ function toLocalInput(ms){
 }
 function fromLocalInput(v){ return new Date(v+':00+08:00').getTime(); }
 
-async function login(){
+let authMode='login'; // login | register
+function setAuthMode(mode){
+  authMode=mode;
+  const reg=mode==='register';
+  $('#authTitle').textContent=reg?'注册管理员':'管理员登录';
+  $('#authBtn').textContent=reg?'注册并进入':'登录';
+  $('#regRow').style.display=reg?'block':'none';
+  $('#authHint').textContent=reg?'本系统仅允许一个管理员账户，首次使用请注册。':'';
+}
+async function submitAuth(){
+  $('#loginErr').style.display='none';
+  const username=$('#lgUser').value.trim(), password=$('#lgPass').value;
+  if(authMode==='register'){
+    if($('#lgPass2').value!==password){ return showAuthErr('两次输入的密码不一致'); }
+    if(password.length<8){ return showAuthErr('密码至少 8 位'); }
+    try{
+      const d=await api('/api/admin/register',{method:'POST',body:JSON.stringify({username,password})});
+      enterMain(d.username);
+    }catch(e){ showAuthErr(e.message); }
+  }else{
+    try{
+      const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username,password})});
+      enterMain(d.username);
+    }catch(e){ showAuthErr(e.message); }
+  }
+}
+function showAuthErr(m){ const e=$('#loginErr'); e.style.display='block'; e.textContent=m; }
+function enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadPools(),loadDraws()]); }
+async function deleteAccount(){
+  const pw=$('#delPass').value;
+  if(!pw) return msg('请输入当前密码');
+  if(!confirm('确定要永久注销管理员账户吗？此操作不可撤销，注销后需重新注册。')) return;
   try{
-    const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('#lgUser').value,password:$('#lgPass').value})});
-    $('#who').textContent=d.username; $('#login').style.display='none'; $('#main').style.display='block';
-    await Promise.all([loadPools(),loadDraws()]);
-  }catch(e){ $('#loginErr').style.display='block'; $('#loginErr').textContent=e.message; }
+    await api('/api/admin/account',{method:'DELETE',body:JSON.stringify({password:pw})});
+    alert('管理员账户已注销，即将返回注册页');
+    location.reload();
+  }catch(e){ msg(e.message); }
 }
 async function logout(){ await api('/api/admin/logout',{method:'POST',body:'{}'}); location.reload(); }
 
@@ -776,8 +819,13 @@ async function changePw(){
   }catch(e){ msg(e.message); }
 }
 (async function(){
-  try{ await api('/api/admin/session'); $('#who').textContent='已登录'; $('#login').style.display='none'; $('#main').style.display='block'; await Promise.all([loadPools(),loadDraws()]); }
-  catch(_){}
+  // 先看是否已登录
+  try{ const me=await api('/api/admin/session'); enterMain(me.username||'已登录'); return; }catch(_){}
+  // 未登录：根据是否已注册管理员，切换注册/登录表单
+  try{
+    const s=await api('/api/admin/status');
+    setAuthMode(s.registered?'login':'register');
+  }catch(_){ setAuthMode('login'); }
 })();
 </script>
 </body>
@@ -792,9 +840,8 @@ const SIGNIN_BONUS = 24000;
 const DRAW_COST = { 1: 120, 10: 1200 };
 const ADMIN_COOKIE = 'ba_admin_session';
 const USER_COOKIE = 'ba_uid';
-// 内置默认管理员校验：兼容线上数据库尚未初始化/种子不一致的情况
-const DEFAULT_ADMIN_USER = 'admin';
-const DEFAULT_ADMIN_HASH = 'pbkdf2$100000$8019eab352008b086765e7b087f56723$182adce78f3f2c3b7555e75e3815000e7d6d78b1f4e27fc4e799644174cc6f25';
+// 种子遗留的占位管理员 created_at=0，允许注册时覆盖；真正注册的 created_at>0
+const SEED_ADMIN_CREATED_AT = 0;
 
 function reply(data, status = 200, opts = {}) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -935,26 +982,68 @@ function adminCookie(token, secure, maxAge = 86400 * 7) {
   return makeCookie(ADMIN_COOKIE, token, { secure, maxAge });
 }
 
+// 是否存在“真实注册”的管理员（种子占位 created_at=0 不算已注册）
+async function realAdminCount(env) {
+  const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM admins WHERE created_at > ?').bind(SEED_ADMIN_CREATED_AT).all();
+  return results[0] ? Number(results[0].n) : 0;
+}
+async function adminStatus(env) {
+  const n = await realAdminCount(env);
+  return reply({ registered: n > 0 });
+}
+async function adminRegister(request, env) {
+  const n = await realAdminCount(env);
+  if (n > 0) return fail('已存在管理员，无法重复注册', 409);
+  const b = await bodyOf(request);
+  const username = String(b.username || '').trim();
+  const password = String(b.password || '');
+  if (!/^[A-Za-z0-9_\u4e00-\u9fa5]{3,20}$/.test(username)) return fail('用户名需 3-20 位字母/数字/下划线/中文');
+  if (password.length < 8) return fail('密码至少 8 位');
+  const hash = await hashPassword(password);
+  const now = Date.now();
+  // 覆盖种子占位记录（id=1，created_at=0）或新建
+  const { results } = await env.DB.prepare('SELECT id FROM admins WHERE created_at <= ? ORDER BY id LIMIT 1').bind(SEED_ADMIN_CREATED_AT).all();
+  let adminId;
+  if (results.length) {
+    adminId = results[0].id;
+    await env.DB.prepare('UPDATE admins SET username=?, password_hash=?, created_at=? WHERE id=?')
+      .bind(username, hash, now, adminId).run();
+  } else {
+    await env.DB.prepare('INSERT INTO admins (username,password_hash,created_at) VALUES (?,?,?)')
+      .bind(username, hash, now).run();
+    const got = await env.DB.prepare('SELECT id FROM admins WHERE username=? ORDER BY id DESC LIMIT 1').bind(username).all();
+    adminId = got.results[0].id;
+  }
+  const token = randomHex(32);
+  await env.DB.prepare('INSERT INTO admin_sessions (token,admin_id,expires_at) VALUES (?,?,?)')
+    .bind(token, adminId, now + 86400 * 7 * 1000).run();
+  return reply({ ok: true, username }, 200, { setCookie: adminCookie(token, isSecure(request)) });
+}
+async function adminDeleteSelf(request, env, admin) {
+  const b = await bodyOf(request);
+  const password = String(b.password || '');
+  const { results } = await env.DB.prepare('SELECT password_hash FROM admins WHERE id=?').bind(admin.id).all();
+  if (!results.length || !(await verifyPassword(password, results[0].password_hash))) return fail('密码错误，无法注销', 401);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id=?').bind(admin.id),
+    env.DB.prepare('DELETE FROM admins WHERE id=?').bind(admin.id)
+  ]);
+  return reply({ ok: true }, 200, { setCookie: makeCookie(ADMIN_COOKIE, '', { maxAge: 0 }) });
+}
 async function adminLogin(request, env) {
   const b = await bodyOf(request);
   const username = String(b.username || '');
   const password = String(b.password || '');
-  const { results } = await env.DB.prepare('SELECT id,username,password_hash FROM admins WHERE username=?').bind(username).all();
-  const dbOk = results.length && (await verifyPassword(password, results[0].password_hash));
-  // 数据库无此管理员、或哈希不匹配时，回退校验内置默认凭据；用户改过密码后仍以数据库为准。
-  const defaultOk = username === DEFAULT_ADMIN_USER && (await verifyPassword(password, DEFAULT_ADMIN_HASH));
-  if (!dbOk && !defaultOk) return fail('账号或密码错误', 401);
-  // 数据库里没有 admin 记录时补建一条，保证 session 外键与改密流程正常。
-  let adminId = results.length ? results[0].id : null;
-  if (!adminId) {
-    await env.DB.prepare('INSERT INTO admins (id,username,password_hash,created_at) VALUES (1,?,?,0)')
-      .bind(DEFAULT_ADMIN_USER, DEFAULT_ADMIN_HASH).run();
-    adminId = 1;
+  // created_at>0 才是真实注册的管理员，种子占位(created_at=0)不可登录
+  const { results } = await env.DB.prepare('SELECT id,username,password_hash FROM admins WHERE username=? AND created_at>?')
+    .bind(username, SEED_ADMIN_CREATED_AT).all();
+  if (!results.length || !(await verifyPassword(password, results[0].password_hash))) {
+    return fail('账号或密码错误', 401);
   }
   const token = randomHex(32);
   await env.DB.prepare('INSERT INTO admin_sessions (token,admin_id,expires_at) VALUES (?,?,?)')
-    .bind(token, adminId, Date.now() + 86400 * 7 * 1000).run();
-  return reply({ ok: true, username: username }, 200,
+    .bind(token, results[0].id, Date.now() + 86400 * 7 * 1000).run();
+  return reply({ ok: true, username: results[0].username }, 200,
     { setCookie: adminCookie(token, isSecure(request)) });
 }
 async function adminLogout(request, env) {
@@ -1064,7 +1153,9 @@ async function route(request, env) {
       return res;
     }
 
-    // 管理端接口
+    // 管理端接口（公开）
+    if (pathname === '/api/admin/status' && method === 'GET') return adminStatus(env);
+    if (pathname === '/api/admin/register' && method === 'POST') return adminRegister(request, env);
     if (pathname === '/api/admin/login' && method === 'POST') return adminLogin(request, env);
     if (pathname === '/api/admin/logout' && method === 'POST') return adminLogout(request, env);
     if (pathname === '/api/admin/session' && method === 'GET') {
@@ -1080,6 +1171,7 @@ async function route(request, env) {
       if (toggle && method === 'POST') return adminTogglePool(env, toggle[1]);
       if (pathname === '/api/admin/draws' && method === 'GET') return adminDraws(env, searchParams.get('limit'));
       if (pathname === '/api/admin/password' && method === 'POST') return changeAdminPassword(request, env, admin);
+      if (pathname === '/api/admin/account' && method === 'DELETE') return adminDeleteSelf(request, env, admin);
       return fail('接口不存在', 404);
     }
     return fail('接口不存在', 404);
