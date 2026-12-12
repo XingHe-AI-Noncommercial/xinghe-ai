@@ -425,20 +425,25 @@ body.shake .wrap,body.shake #grid{animation:shake .3s}
 .top-ico.on{background:linear-gradient(135deg,#43c1fa,#0a90d8);color:#fff;border-color:#0a90d8}
 @media(max-width:560px){.top-ico{width:30px;height:30px}.top-ico svg{width:16px;height:16px}}
 
-/* ===== 手机模式：强制横屏提示遮罩 ===== */
+/* ===== 手机模式：方向锁定提示遮罩（横屏/竖屏动态文案）===== */
 #rotateMask{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column;
  background:radial-gradient(circle at 50% 30%,#1b4a86,#0b2450 70%);color:#fff;text-align:center;padding:24px;gap:14px}
 body.phone-portrait #rotateMask{display:flex}
 .rot-phone{width:74px;height:120px;border:4px solid rgba(255,255,255,.85);border-radius:12px;position:relative;
- box-shadow:0 0 0 6px rgba(120,205,255,.18),0 10px 30px rgba(0,0,0,.4);animation:rotHint 1.8s ease-in-out infinite}
+ box-shadow:0 0 0 6px rgba(120,205,255,.18),0 10px 30px rgba(0,0,0,.4);animation:rotToLandscape 1.8s ease-in-out infinite}
+.rot-phone.to-portrait{animation:rotToPortrait 1.8s ease-in-out infinite}
 .rot-phone::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:26px;height:4px;border-radius:3px;background:rgba(255,255,255,.6)}
 .rot-phone::after{content:"";position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}
-@keyframes rotHint{0%,100%{transform:rotate(0)}50%{transform:rotate(-90deg)}}
+@keyframes rotToLandscape{0%,100%{transform:rotate(0)}50%{transform:rotate(-90deg)}}
+@keyframes rotToPortrait{0%,100%{transform:rotate(-90deg)}50%{transform:rotate(0)}}
 .rot-title{font-size:20px;font-weight:900;letter-spacing:2px}
 .rot-sub{font-size:13px;color:#bcd8f5;max-width:280px;line-height:1.7}
 .rot-btn{margin-top:8px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.5);color:#fff;
  border-radius:999px;padding:9px 20px;font-size:13px;font-weight:800;cursor:pointer}
 .rot-btn:hover{background:rgba(255,255,255,.24)}
+.rot-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.rot-btn.ghost{background:transparent;border-color:rgba(255,255,255,.4);color:#d9ecff}
+.rot-btn.ghost:hover{background:rgba(255,255,255,.12)}
 /* 手机模式下桌面提示条（非强制，告知已开启） */
 #phoneTip{display:none}
 
@@ -493,12 +498,15 @@ body.phone-portrait #rotateMask{display:flex}
 </style>
 </head>
 <body>
-<!-- 手机模式：强制横屏提示 -->
+<!-- 手机模式：方向锁定提示（默认强制竖屏，文案由 JS 动态设置）-->
 <div id="rotateMask">
-  <div class="rot-phone"></div>
-  <div class="rot-title">请旋转手机至横屏</div>
-  <div class="rot-sub">横屏可获得完整的招募体验。若已在浏览器中将本页「添加到主屏幕」，部分机型会自动锁定横屏。</div>
-  <button class="rot-btn" onclick="forcePortrait()">仍要竖屏查看</button>
+  <div class="rot-phone to-portrait" id="rotPhone"></div>
+  <div class="rot-title" id="rotTitle">请旋转手机至竖屏</div>
+  <div class="rot-sub" id="rotSub">竖屏已做窄屏适配，旋转至竖屏更利于单手操作。若已添加到主屏幕，部分机型会自动锁定竖屏。</div>
+  <div class="rot-btns">
+    <button class="rot-btn" id="rotBtn" onclick="forcePortrait()">仍要横屏查看</button>
+    <button class="rot-btn ghost" id="rotOrientBtn" onclick="toggleOrient()">改为横屏模式</button>
+  </div>
 </div>
 <!-- 首次使用：添加为 Web 应用引导 -->
 <div id="pwaGuide">
@@ -506,14 +514,14 @@ body.phone-portrait #rotateMask{display:flex}
     <img class="pg-logo" src="/icon-192.png" alt="图标">
     <div class="pg-title">建议先「添加到主屏幕」</div>
     <div class="pg-sub">
-      本招募系统的抽卡演出为<b>全屏横屏</b>设计。普通浏览器地址栏无法隐藏，会占用屏幕空间，
-      部分机型可能出现<b>按钮被遮挡、演出被挤压</b>而无法正常使用。
-      将本页添加为 <b>Web 应用</b> 后全屏运行，地址栏消失，才能获得完整体验。
+      手机上实测<b>竖屏体验更佳</b>，系统已针对竖屏做窄屏适配与方向锁定，推荐竖屏游玩。
+      普通浏览器地址栏无法隐藏，会占用屏幕空间，部分机型可能出现<b>按钮被遮挡、演出被挤压</b>而无法正常使用。
+      将本页添加为 <b>Web 应用</b> 后全屏运行，地址栏消失、竖屏锁定，才能获得完整体验。
     </div>
     <ol class="pg-steps">
       <li>用浏览器打开本页 → 点「菜单 / ⋮」</li>
       <li>选择「添加到主屏幕」或「安装应用」</li>
-      <li>回到桌面打开图标，横屏即可全屏游玩</li>
+      <li>回到桌面打开图标，竖屏即可全屏游玩（顶部按钮可切换横竖屏）</li>
     </ol>
     <div class="pg-btns">
       <button class="pg-btn primary" onclick="pgInstall()">一键安装</button>
@@ -542,8 +550,11 @@ body.phone-portrait #rotateMask{display:flex}
       <span class="res-pill"><span class="ic ico-gem"></span><span id="stoneNum">…</span></span>
       <button class="res-pill icon-only" title="设置" onclick="openBag()">⚙</button>
       <button class="res-pill icon-only" title="返回顶部" onclick="window.scrollTo(0,0)">⌂</button>
-      <button class="top-ico" id="phoneBtn" title="手机模式（强制横屏）" onclick="togglePhoneMode()">
+      <button class="top-ico" id="phoneBtn" title="手机模式（横屏/竖屏可切换）" onclick="togglePhoneMode()">
         <svg viewBox="0 0 24 24"><path d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14zm-4-2a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg>
+      </button>
+      <button class="top-ico" id="orientBtn" title="当前锁定：竖屏（点击切换为横屏）" style="display:none" onclick="toggleOrient()">
+        <svg viewBox="0 0 24 24"><path d="M5 2h14a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm1 2v16h12V4H6zm5 3h2v2h-2z"/></svg>
       </button>
       <a class="top-ico" id="gitBtn" title="GitHub 仓库 · XingHe-AI-Noncommercial/xinghe-ai" href="https://github.com/XingHe-AI-Noncommercial/xinghe-ai" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 4.4 18 4.7 18 4.7c.6 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z"/></svg>
@@ -1297,27 +1308,65 @@ function renderRankList(){
   $('#rankMe').innerHTML=`📊 我的今日战绩：赚钱 <b>${(m.earn||0).toLocaleString()}</b>（小游戏 ${(m.gameEarn||0).toLocaleString()} + 签到 ${(m.sign||0).toLocaleString()} + 发放 ${(m.grantEarn||0).toLocaleString()}）　·　抽卡 <b>${m.draw||0}</b> 张　·　欧皇分 <b>${m.lucky||0}</b>`;
 }
 
-/* ===== 手机模式（强制横屏）===== */
+/* ===== 手机模式（方向锁定：横屏 / 竖屏可切换）===== */
 let phoneMode = localStorage.getItem('ba_phone_mode') === '1';
-let portraitOverride = false; // 用户点「仍要竖屏查看」后临时放行
+let phoneOrient = localStorage.getItem('ba_phone_orient') === 'landscape' ? 'landscape' : 'portrait'; // 默认竖屏（手机实测体验更佳）
+let portraitOverride = false; // 用户点「仍要XX查看」后临时放行
 function isMobile(){
   return /Mobi|Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
     (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
 }
+function updateRotMask(){
+  const landscape = phoneOrient === 'landscape';
+  const t = document.getElementById('rotTitle');
+  if(t) t.textContent = landscape ? '请旋转手机至横屏' : '请旋转手机至竖屏';
+  const s = document.getElementById('rotSub');
+  if(s) s.textContent = landscape
+    ? '横屏可获得完整的招募体验。若已在浏览器中将本页「添加到主屏幕」，部分机型会自动锁定横屏。'
+    : '竖屏已做窄屏适配，旋转至竖屏更利于单手操作。若已添加到主屏幕，部分机型会自动锁定竖屏。';
+  const b = document.getElementById('rotBtn');
+  if(b) b.textContent = landscape ? '仍要竖屏查看' : '仍要横屏查看';
+  const ob = document.getElementById('rotOrientBtn');
+  if(ob) ob.textContent = landscape ? '改为竖屏模式' : '改为横屏模式';
+  const ph = document.getElementById('rotPhone');
+  if(ph) ph.classList.toggle('to-portrait', !landscape);
+}
+function updateOrientBtn(){
+  const b = document.getElementById('orientBtn');
+  if(!b) return;
+  b.style.display = phoneMode ? 'inline-flex' : 'none';
+  const landscape = phoneOrient === 'landscape';
+  b.title = '当前锁定：' + (landscape ? '横屏' : '竖屏') + '（点击切换为' + (landscape ? '竖屏' : '横屏') + '）';
+  b.innerHTML = landscape
+    ? '<svg viewBox="0 0 24 24"><path d="M2 5h20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v10h18V7H3zm10 4h2v2h-2z"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M5 2h14a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm1 2v16h12V4H6zm5 3h2v2h-2z"/></svg>';
+}
 function applyOrientation(){
   const portrait = window.innerHeight > window.innerWidth;
-  const show = phoneMode && isMobile() && portrait && !portraitOverride;
+  const landscape = phoneOrient === 'landscape';
+  const mismatch = landscape ? portrait : !portrait; // 实际方向与目标方向不一致
+  const show = phoneMode && isMobile() && mismatch && !portraitOverride;
   document.body.classList.toggle('phone-portrait', !!show);
   const btn = document.getElementById('phoneBtn');
-  if(btn) btn.classList.toggle('on', phoneMode);
+  if(btn){ btn.classList.toggle('on', phoneMode); btn.title = '手机模式' + (phoneMode ? '（当前：' + (landscape ? '横屏' : '竖屏') + '）' : ''); }
+  updateOrientBtn();
+  updateRotMask();
 }
 function lockOrientation(){
   // 仅在 PWA 独立/全屏模式下多数浏览器才允许真正锁方向；失败时回退到提示层
   try{
     if(screen.orientation && screen.orientation.lock && (window.matchMedia('(display-mode: standalone)').matches || document.fullscreenElement)){
-      screen.orientation.lock('landscape').catch(()=>{});
+      screen.orientation.lock(phoneOrient === 'landscape' ? 'landscape' : 'portrait').catch(()=>{});
     }
   }catch(e){}
+}
+function toggleOrient(){
+  phoneOrient = phoneOrient === 'landscape' ? 'portrait' : 'landscape';
+  localStorage.setItem('ba_phone_orient', phoneOrient);
+  portraitOverride = false;
+  applyOrientation();
+  if(phoneMode) lockOrientation();
+  toast('已切换为强制' + (phoneOrient === 'landscape' ? '横屏' : '竖屏'));
 }
 function togglePhoneMode(){
   phoneMode = !phoneMode;
@@ -1325,12 +1374,12 @@ function togglePhoneMode(){
   localStorage.setItem('ba_phone_mode', phoneMode ? '1' : '0');
   applyOrientation();
   if(phoneMode) lockOrientation();
-  toast(phoneMode ? '手机模式已开启：竖屏时会提示旋转至横屏' : '手机模式已关闭');
+  toast(phoneMode ? '手机模式已开启：' + (phoneOrient === 'landscape' ? '竖屏' : '横屏') + '时会提示旋转' : '手机模式已关闭');
 }
 function forcePortrait(){
   portraitOverride = true;
   document.body.classList.remove('phone-portrait');
-  toast('已允许竖屏查看');
+  toast('已允许按当前方向查看');
 }
 window.addEventListener('resize', applyOrientation, {passive:true});
 window.addEventListener('orientationchange', () => setTimeout(applyOrientation, 200), {passive:true});
@@ -1383,7 +1432,7 @@ if('serviceWorker' in navigator){
       const first=pools.find(p=>p.ready)||pools[0];
       if(first) enter(first.id);
     }
-    // PWA 独立模式且开启手机模式时，尝试真正锁定横屏
+    // PWA 独立模式且开启手机模式时，尝试真正锁定当前方向（横屏/竖屏）
     if(phoneMode && window.matchMedia('(display-mode: standalone)').matches) lockOrientation();
   }catch(e){ showErr('初始化失败：'+e.message); }
 })();
