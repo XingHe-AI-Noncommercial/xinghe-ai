@@ -442,6 +442,54 @@ body.phone-portrait #rotateMask{display:flex}
 /* 手机模式下桌面提示条（非强制，告知已开启） */
 #phoneTip{display:none}
 
+/* ===== 手机分辨率适配：横屏(低高度)紧凑布局，竖屏(放行)缩放友好 ===== */
+@media(max-height:500px) and (orientation:landscape){
+  .ba-top{padding:6px 12px;border-radius:0 0 12px 12px}
+  .ba-back,.top-ico{width:30px;height:30px}
+  .ba-title{font-size:15px}
+  .ba-main{margin-top:8px}
+  .ba-rail{max-height:70vh;width:78px}
+  .ba-stage{min-height:0;height:min(70vh,300px)}
+  .ba-bar{margin-top:8px;padding:8px 10px}
+  .info-box{margin-top:8px;padding:8px 10px}
+  .rec-btn{padding:8px 14px;font-size:13px}
+  .foot-links{margin-top:8px}
+  .res-card .res-name{font-size:11px}
+  #stage{padding-top:6px}
+}
+/* 手机竖屏放行后：整体缩放，避免元素过大挤爆窄屏 */
+@media(max-width:480px) and (orientation:portrait){
+  .wrap{padding:0 8px}
+  .ba-top{gap:6px;padding:8px 10px;flex-wrap:wrap}
+  .ba-title{font-size:15px}
+  .ba-res{gap:4px}
+  .ba-main{flex-direction:column}
+  .ba-rail{width:100%;flex-direction:row;max-height:none;overflow-x:auto;overflow-y:hidden;padding-bottom:6px}
+  .ba-rail .rail-item{min-width:84px;width:84px;flex:none}
+  .ba-stage{min-height:260px}
+  .rank-entry{gap:6px}
+  .rank-mini{padding:8px 4px}
+  .res-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .modal .box{max-height:90vh;overflow-y:auto}
+}
+
+/* ===== 首次使用：添加为 Web 应用引导 ===== */
+#pwaGuide{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:18px;
+ background:linear-gradient(160deg,rgba(8,26,50,.78),rgba(8,26,50,.9));backdrop-filter:blur(4px)}
+#pwaGuide.on{display:flex}
+.pg-card{width:100%;max-width:420px;max-height:92vh;overflow-y:auto;background:#fff;border-radius:18px;padding:20px;text-align:center;
+ box-shadow:0 20px 60px rgba(0,0,0,.4);color:#123a63}
+.pg-logo{width:64px;height:64px;margin:0 auto 10px;border-radius:14px;box-shadow:0 6px 18px rgba(10,143,214,.35)}
+.pg-title{font-size:18px;font-weight:900;margin-bottom:6px}
+.pg-sub{font-size:13px;color:#4a6b8f;line-height:1.7;text-align:left;background:#f4f9fe;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}
+.pg-sub b{color:#0a86c8}
+.pg-steps{text-align:left;font-size:13px;line-height:1.9;color:#2a4d72;margin:0 0 14px;padding-left:20px}
+.pg-steps li{margin:2px 0}
+.pg-btns{display:flex;gap:10px}
+.pg-btn{flex:1;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:900;cursor:pointer}
+.pg-btn.primary{background:linear-gradient(180deg,#43c1fa,#0a90d8);color:#fff}
+.pg-btn.ghost{background:#eef4fb;color:#3a6a9c}
+
 </style>
 </head>
 <body>
@@ -451,6 +499,27 @@ body.phone-portrait #rotateMask{display:flex}
   <div class="rot-title">请旋转手机至横屏</div>
   <div class="rot-sub">横屏可获得完整的招募体验。若已在浏览器中将本页「添加到主屏幕」，部分机型会自动锁定横屏。</div>
   <button class="rot-btn" onclick="forcePortrait()">仍要竖屏查看</button>
+</div>
+<!-- 首次使用：添加为 Web 应用引导 -->
+<div id="pwaGuide">
+  <div class="pg-card">
+    <img class="pg-logo" src="/icon-192.png" alt="图标">
+    <div class="pg-title">建议先「添加到主屏幕」</div>
+    <div class="pg-sub">
+      本招募系统的抽卡演出为<b>全屏横屏</b>设计。普通浏览器地址栏无法隐藏，会占用屏幕空间，
+      部分机型可能出现<b>按钮被遮挡、演出被挤压</b>而无法正常使用。
+      将本页添加为 <b>Web 应用</b> 后全屏运行，地址栏消失，才能获得完整体验。
+    </div>
+    <ol class="pg-steps">
+      <li>用浏览器打开本页 → 点「菜单 / ⋮」</li>
+      <li>选择「添加到主屏幕」或「安装应用」</li>
+      <li>回到桌面打开图标，横屏即可全屏游玩</li>
+    </ol>
+    <div class="pg-btns">
+      <button class="pg-btn primary" onclick="pgInstall()">一键安装</button>
+      <button class="pg-btn ghost" onclick="pgDismiss()">仍用浏览器打开</button>
+    </div>
+  </div>
 </div>
 <div id="errbar"></div>
 
@@ -469,7 +538,7 @@ body.phone-portrait #rotateMask{display:flex}
     <button class="ba-back" id="backBtn" onclick="goHome()">‹</button>
     <div class="ba-title">招募成员<span class="ba-help">?</span></div>
     <div class="ba-res">
-      <span class="res-pill energy"><span class="ic ico-bolt"></span>574/160</span>
+      <span class="res-pill energy" id="staminaPill" title="每日体力，单抽/十连各消耗 1，次日重置"><span class="ic ico-bolt"></span><span id="staminaNum">…</span></span>
       <span class="res-pill"><span class="ic ico-gem"></span><span id="stoneNum">…</span></span>
       <button class="res-pill icon-only" title="设置" onclick="openBag()">⚙</button>
       <button class="res-pill icon-only" title="返回顶部" onclick="window.scrollTo(0,0)">⌂</button>
@@ -744,9 +813,17 @@ function remainText(endAt){
 function renderTop(){
   if(!me) return;
   $('#stoneNum').textContent = me.infinite?'∞':me.stones.toLocaleString();
+  // 体力：每日 999，单抽/十连各消耗 1；管理员显示 ∞
+  const st = me.stamina || {left:999,max:999,infinite:!!me.infinite};
+  const staminaTxt = st.infinite ? '∞' : (st.left+' / '+(st.max||999));
+  $('#staminaNum').textContent = staminaTxt;
+  $('#staminaPill').title = st.infinite ? '管理员：体力无限' : ('今日体力 '+st.left+' / '+st.max+'，单抽/十连各消耗 1，次日北京时间重置');
+  $('#staminaPill').style.color = (!st.infinite && st.left<=0) ? '#d33' : '';
+  const noStamina = !st.infinite && st.left<=0;
+  ['b1','b10'].forEach(id=>{ const b=$('#'+id); if(b){ b.disabled = noStamina; b.dataset.noStamina = noStamina?'1':''; } });
   $('#nick').textContent = me.nickname;
   $('#sparkTxt').textContent = '招募点数 '+me.spark+' / 200'+(me.totalPulls>=200?'（可兑换）':'');
-  const done = me.signDate === todayStr();
+  const done = me.signDate===todayStr();
   $('#signBtn').disabled = done;
   $('#signBtn').textContent = done ? '今日已签到' : '每日签到 +24000';
 }
@@ -855,7 +932,11 @@ function ask(n){
   if(busy) return;
   const cost = n===10?1200:120;
   if(!me.infinite && me.stones < cost){ toast('stones 不足，请先签到'); return; }
-  pending=n; $('#confirmTxt').textContent=`将消耗 ${cost} stones 进行 ${n} 回招募，是否继续？`; $('#confirm').hidden=false;
+  const st = me.stamina;
+  if(!me.infinite && st && st.left <= 0){ toast('今日体力已用完（999/999），请明天再来'); return; }
+  pending=n;
+  const staminaTxt = me.infinite ? '体力 ∞' : `体力 ${st?st.left:999}/999（消耗 1）`;
+  $('#confirmTxt').textContent=`将消耗 ${cost} stones + 1 体力，进行 ${n} 回招募，是否继续？\n当前${staminaTxt}`; $('#confirm').hidden=false;
 }
 function closeConfirm(){ $('#confirm').hidden=true; }
 function setBusy(v){
@@ -917,15 +998,16 @@ function renderFinish(result, d, cost){
     `卡池：${esc(d.poolName||'')}　｜　${d.infinite?'不限余额':'消耗 '+cost+' stones · 余额 '+(d.stones||0).toLocaleString()}`+
     `<br>距下次 UP 保底：${100-(me.pity[cur.type]||0)} 抽（仅抽到 UP 才重置 · 各池独立计）`+
     (me.spark===0 && me.totalPulls>0 ? '<br><b style="color:#c98a00">招募点数已满，可兑换</b>':'');
-  const again=d.infinite?'∞':Math.floor((me.stones||0)/1200);
-  $('#resRemain').textContent=`剩余可再抽：${again} 回　·　每回 1200 stones`;
+  let again = d.infinite ? Infinity : Math.floor((me.stones||0)/1200);
+  if(!d.infinite && me.stamina) again = Math.min(again, me.stamina.left||0);
+  $('#resRemain').textContent = (d.infinite?'剩余可再抽：∞ 回（管理员无限体力）':`今日还能抽：${again} 回　·　每回 1200 stones + 1 体力`);
   $('#resPoint').innerHTML=`招募点数 <b>${me.spark||0}</b>　·　累计 <b>${me.totalPulls||0}</b> 抽`;
 }
 async function play(result, cost, d){
   skipReveal=false; activeSkips.clear(); $('#skipBtn').hidden=false;
   $('#stage').hidden=false;
   show('black'); await wait(400); hide('black');
-  await signPhase(d.reveal, d.blueToGold); await backPhase(result); await flipPhase(result);
+  await signPhase(d.reveal, d.blueTransition); await backPhase(result); await flipPhase(result);
   $('#flash').classList.remove('on'); $('#skipBtn').hidden=true;
   renderFinish(result, d, cost);
   show('finish');
@@ -976,13 +1058,21 @@ function showShowcase(r, idx, total){
     const auto=setTimeout(done, 1400); // 1.4 秒自动翻过，避免等待过久
   });
 }
-/* 蓝转彩流畅过渡：蓝光旋转收束 → 中心爆闪 → 彩光扩散，可被跳过 */
-function blueToGoldAnim(){
+/* 蓝转红 / 蓝转彩 流畅过渡：蓝光旋转收束 → 中心爆闪 → 转场色扩散，可被跳过
+ * type='red'  → 红卡（4★）：转成红色光 + 「蓝 转 红 ！」
+ * type='gold' → 彩卡（5★）：转成彩虹光 + 「蓝 转 彩 ！」 */
+function blueToGoldAnim(type){
+  type = (type==='red') ? 'red' : 'gold';
   return new Promise(resolve=>{
     const box=$('#b2g'); box.hidden=false; box.style.transition='background .45s';
     box.style.background='radial-gradient(circle at 50% 50%,rgba(120,210,255,.95),rgba(60,130,220,.85) 42%,rgba(28,66,140,.92))';
     box.style.opacity='1';
     const rings=$('#b2g .b2g-rings'), core=$('#b2g .b2g-core'), burst=$('#b2g .b2g-burst'), word=$('#b2g .b2g-word');
+    word.textContent = type==='red' ? '蓝 转 红 ！' : '蓝 转 彩 ！';
+    word.style.background = type==='red'
+      ? 'linear-gradient(90deg,#ff8a8a,#ff3b3b,#ff7a45,#ffb36e,#ff5252)'
+      : 'linear-gradient(90deg,#ff8fc0,#ffd36e,#7ee0c8,#8fd0ff,#c69bff)';
+    word.style.webkitBackgroundClip='text'; word.style.backgroundClip='text';
     rings.style.transition='transform .6s cubic-bezier(.2,.8,.2,1),opacity .4s'; rings.style.transform=''; rings.style.opacity='1';
     core.style.transform=''; burst.style.opacity='0'; burst.style.transform='scale(.2)'; word.style.opacity='0'; word.style.transform='scale(.86)';
     let finished=false;
@@ -991,16 +1081,20 @@ function blueToGoldAnim(){
     activeSkips.add(finish);
     const t1=setTimeout(()=>{ if(skipReveal)return; rings.style.transform='scale(.42) rotate(720deg)'; core.style.transform='scale(1.7)'; },680);
     const t2=setTimeout(()=>{ if(skipReveal)return; burst.style.opacity='1'; burst.style.transform='scale(1.7)'; rings.style.opacity='0';
-      box.style.background='radial-gradient(circle at 50% 50%,#fff,rgba(255,226,160,.92) 34%,rgba(255,150,196,.82) 68%)'; },1320);
+      box.style.background = type==='red'
+        ? 'radial-gradient(circle at 50% 50%,#fff,rgba(255,120,120,.92) 34%,rgba(220,40,40,.82) 68%)'
+        : 'radial-gradient(circle at 50% 50%,#fff,rgba(255,226,160,.92) 34%,rgba(255,150,196,.82) 68%)'; },1320);
     const t3=setTimeout(()=>{ if(skipReveal)return; word.style.opacity='1'; word.style.transform='scale(1.06)'; burst.style.opacity='0';
-      box.style.background='radial-gradient(circle at 50% 50%,rgba(255,246,210,.96),rgba(255,165,212,.72) 42%,rgba(150,205,255,.6) 72%,transparent)'; },1660);
+      box.style.background = type==='red'
+        ? 'radial-gradient(circle at 50% 50%,rgba(255,235,235,.96),rgba(255,120,120,.72) 42%,rgba(255,80,80,.5) 72%,transparent)'
+        : 'radial-gradient(circle at 50% 50%,rgba(255,246,210,.96),rgba(255,165,212,.72) 42%,rgba(150,205,255,.6) 72%,transparent)'; },1660);
     const t4=setTimeout(finish,2500);
     window._skipB2G=()=>{ clearTimeout(t1);clearTimeout(t2);clearTimeout(t3);clearTimeout(t4); finish(); };
   });
 }
 let signResolve=null;
 function skipSign(){ if(window._skipFinish) window._skipFinish(); else if(signResolve) signResolve(); }
-function signPhase(reveal, blueToGold){
+function signPhase(reveal, blueTransition){
   return new Promise(resolve=>{
     signResolve=resolve;
     const aura=$('#revealAura'); aura.className='reveal-aura '+(reveal==='gold'?'gold':'blue');
@@ -1012,7 +1106,7 @@ function signPhase(reveal, blueToGold){
     function finish(){ if(done)return; done=true; activeSkips.delete(finish); $('#signFoot').style.transition='opacity .3s'; $('#signFoot').style.opacity=1;
       setTimeout(async ()=>{
         hide('board');
-        if(blueToGold && !skipReveal){ await blueToGoldAnim(); }
+        if(blueTransition && !skipReveal){ await blueToGoldAnim(blueTransition); }
         signResolve=null; resolve();
       },skipReveal?0:600); }
     activeSkips.add(finish);
@@ -1254,6 +1348,23 @@ function installPWA(){
   deferredInstallPrompt.prompt();
   deferredInstallPrompt.userChoice.then(() => { deferredInstallPrompt = null; const b=document.getElementById('installBtn'); if(b) b.style.display='none'; });
 }
+/* 首次使用引导：仅移动端、非 PWA 独立模式、且未记住跳过时显示 */
+function isStandalone(){ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true; }
+function pgDismiss(){ localStorage.setItem('ba_pwa_guide_done','1'); $('#pwaGuide').classList.remove('on'); }
+function pgInstall(){
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    deferredInstallPrompt.userChoice.then(()=>{ localStorage.setItem('ba_pwa_guide_done','1'); $('#pwaGuide').classList.remove('on'); deferredInstallPrompt=null; });
+  }else{
+    toast('请点浏览器菜单 →「添加到主屏幕 / 安装应用」');
+    $('#pwaGuide').classList.remove('on');
+  }
+}
+function maybeShowPwaGuide(){
+  if(!isMobile() || isStandalone()) return;
+  if(localStorage.getItem('ba_pwa_guide_done')==='1') return;
+  setTimeout(()=>$('#pwaGuide').classList.add('on'), 900);
+}
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 }
@@ -1263,6 +1374,7 @@ if('serviceWorker' in navigator){
     applyOrientation();
     const [profile, data] = await Promise.all([api('/api/me'), api('/api/public/pools'), loadAnnouncement(), loadRanks()]);
     me=profile; pools=data.pools; renderTop(); renderHome();
+    maybeShowPwaGuide();
     if(me.needsName){ $('#nameGate').hidden=false; setTimeout(()=>$('#ngInput').focus(),300); return; }
     if(me.signDate!==todayStr()) setTimeout(()=>toast('每日签到已就绪，点右上角领取 24000 stones'),500);
     // PWA 快捷方式：/?pwa=1&go=gacha 直达招募页

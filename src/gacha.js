@@ -103,40 +103,39 @@ export function roll(pool, count, pity, characters, selectedUp) {
   return { results: out, pity: curPity };
 }
 
-/* ============ 签名预告光色 + 蓝转彩（BA 风格） ============
+/* ============ 签名预告光色 + 蓝转红 / 蓝转彩（BA 风格） ============
  * 签名阶段背景光色预示本轮结果：
  *   gold（彩光）= 本轮有 4★/5★；blue（蓝光）= 本轮无高星。
- * 蓝转彩：签名先给蓝光，签完字后仍有概率转成彩光并"翻盘"出高星。
- * 保底：累计抽数每跨过一个 100 的倍数，必触发一次蓝转彩（guaranteed）。
- * 说明：蓝转彩属于额外赠送，不改 roll 已算好的 pity（不重置、不计保底）。
+ * 蓝转场：签名先给蓝光，签完字后仍有概率"翻盘"：
+ *   - 蓝转红（red）：翻盘出 4★（红卡）
+ *   - 蓝转彩（gold）：翻盘出 5★（彩卡 / 限定）
+ * 保底：累计抽数每跨过一个 100 的倍数，必触发一次蓝转彩（最高级，5★）。
+ * 说明：蓝转场属额外赠送，不改 roll 已算好的 pity（不重置、不计保底）。
  */
-const BTGC_RATE = 80000;   // 普通情况下的蓝转彩概率 8%
-const BTG5_RATE = 150000;  // 蓝转彩翻盘时直升 5★（限定）的概率 15%
+const BTR_RATE = 180000;   // 蓝转红概率 18%（翻盘 4★）
+const BTG_RATE = 70000;    // 蓝转彩概率 7%（翻盘 5★）， rarer
 const BTG_STEP = 100;      // 每 100 抽必出一次蓝转彩
 
-// 从池内挑一张高星角色用于蓝转彩翻盘：优先 4★，其中偏向 UP；其余升 5★限定
-function pickBlueToGoldChar(characters, pool) {
+// 从池内挑一张指定星级角色用于翻盘：红=4★(偏UP)，彩=5★限定；无对应星级则回退到另一级
+function pickUpgradeChar(characters, pool, want) {
   const ups = Array.isArray(pool.ups) ? pool.ups.map(x => (typeof x === 'string' ? x : x && x.name)).filter(Boolean) : [];
   const c5 = characters.filter(c => Number(c.star) === 5 || c.is_limited);
   const c4 = characters.filter(c => Number(c.star) === 4 && !c.is_limited);
-  if (c5.length && randInt(PPM) < BTG5_RATE) {
-    return { ch: c5[randInt(c5.length)], star: 5 };
-  }
-  if (c4.length) {
+  const choose4 = () => {
+    if (!c4.length) return null;
     const upPick = c4.filter(c => ups.includes(c.name));
-    const ch = upPick.length && randInt(PPM) < 700000
-      ? upPick[randInt(upPick.length)]
-      : c4[randInt(c4.length)];
+    const ch = upPick.length && randInt(PPM) < 700000 ? upPick[randInt(upPick.length)] : c4[randInt(c4.length)];
     return { ch, star: 4 };
-  }
-  if (c5.length) return { ch: c5[randInt(c5.length)], star: 5 };
-  return null;
+  };
+  const choose5 = () => (c5.length ? { ch: c5[randInt(c5.length)], star: 5 } : null);
+  if (want === 'gold') return choose5() || choose4(); // 想要彩但无5★则降级为红
+  return choose4() || choose5();                       // 想要红但无4★则升级为彩
 }
 
-// 把本轮最后一张低星卡升级为高星，作为蓝转彩的"翻盘"结果
-function upgradeForBlueToGold(results, characters, pool) {
-  const pick = pickBlueToGoldChar(characters, pool);
-  if (!pick || !results.length) return false;
+// 把本轮最后一张低星卡升级为高星作为翻盘结果；返回实际转场类型 red/gold（'' 表示无可用角色）
+function upgradeLast(results, characters, pool, want) {
+  const pick = pickUpgradeChar(characters, pool, want);
+  if (!pick || !results.length) return '';
   const ups = Array.isArray(pool.ups) ? pool.ups.map(x => (typeof x === 'string' ? x : x && x.name)).filter(Boolean) : [];
   const r = results[results.length - 1];
   r.star = pick.star;
@@ -144,8 +143,7 @@ function upgradeForBlueToGold(results, characters, pool) {
   r.isUp = (pick.star === 5 || ups.includes(pick.ch.name)) ? 1 : 0;
   r.isLimited = pick.star === 5 ? 1 : 0;
   r.selectedUp = 0;
-  r.blueToGold = 1;
-  return true;
+  return pick.star === 5 ? 'gold' : 'red';
 }
 
 // totalBefore：本次抽卡前的累计抽数；count：本次抽数
@@ -153,23 +151,21 @@ export function decideReveal(results, characters, pool, totalBefore) {
   const count = results.length;
   const crossed = Math.floor((totalBefore + count) / BTG_STEP) > Math.floor(totalBefore / BTG_STEP);
   const hasHigh = results.some(r => r.star >= 4);
-  let reveal, blueToGold = false;
+  let reveal = 'blue', blueTransition = '', guaranteed = false;
   if (crossed) {
-    // 每 100 抽硬保底：签名先蓝光，签完必转彩
-    reveal = 'blue'; blueToGold = true;
-    if (!hasHigh) upgradeForBlueToGold(results, characters, pool);
+    // 每 100 抽硬保底：签名先蓝光，签完必转彩（5★；无5★角色则降级红）
+    guaranteed = true;
+    blueTransition = upgradeLast(results, characters, pool, 'gold') || (hasHigh ? 'gold' : '');
   } else if (hasHigh) {
     // 本轮确有高星：签名直接给彩光（诚实预告）
     reveal = 'gold';
   } else {
-    // 本轮无高星：签名蓝光，但仍有概率"蓝转彩"翻盘
-    reveal = 'blue';
-    if (randInt(PPM) < BTGC_RATE) {
-      blueToGold = true;
-      upgradeForBlueToGold(results, characters, pool);
-    }
+    // 本轮无高星：签名蓝光，仍有机会蓝转红 / 蓝转彩
+    const r = randInt(PPM);
+    if (r < BTG_RATE) blueTransition = upgradeLast(results, characters, pool, 'gold');       // 彩 7%
+    else if (r < BTG_RATE + BTR_RATE) blueTransition = upgradeLast(results, characters, pool, 'red'); // 红 18%
   }
-  return { reveal, blueToGold, guaranteed: crossed };
+  return { reveal, blueTransition, blueToGold: blueTransition === 'gold', guaranteed };
 }
 
 // ppm → 前端展示字符串，前端只负责显示

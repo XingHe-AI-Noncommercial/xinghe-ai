@@ -9,6 +9,8 @@ const ADMIN_COOKIE = 'ba_admin_session';
 const USER_COOKIE = 'ba_uid';
 const TEST_STONE_MAX = 48000; // 测试额度每次领取上限
 const MINIGAME_REWARD = 600; // 小游戏每次通关奖励石头（不限次数）
+const STAMINA_MAX = 999; // 每日体力上限；单抽/十连各消耗 1；次日北京时间重置
+const STAMINA_KEY = 'stamina_'; // app_meta 键前缀：stamina_<uid> = {day, used}
 // 一次性数据重置标记：本次更新后把所有玩家账号清空（含卡池→全部卡池未定），
 // 只重置玩家数据，不动管理员账号密码、不动角色库。用 app_meta 保证只执行一次。
 const DATA_RESET_TAG = 'player_reset_20261212';
@@ -72,6 +74,33 @@ async function ensureUser(request, env) {
   return { uid };
 }
 
+// 每日体力：存在 app_meta，按 uid + 北京时间自然日重置。管理员无限体力。
+// 不动 users 表结构。返回 {day, used, left, max, infinite}
+async function getStamina(env, uid, adminMode = false) {
+  const day = todayCN();
+  if (adminMode) return { day, used: 0, left: STAMINA_MAX, max: STAMINA_MAX, infinite: true };
+  let used = 0;
+  try {
+    const row = await env.DB.prepare('SELECT v FROM app_meta WHERE k=?').bind(STAMINA_KEY + uid).first();
+    if (row) {
+      const o = safeJson(row.v, {});
+      if (o.day === day) used = Math.max(0, Number(o.used) || 0);
+    }
+  } catch (_) {}
+  return { day, used: Math.min(STAMINA_MAX, used), left: Math.max(0, STAMINA_MAX - used), max: STAMINA_MAX, infinite: false };
+}
+// 消耗 1 体力（无论单抽/十连）；管理员不扣。返回最新体力。
+async function consumeStamina(env, uid, adminMode = false) {
+  if (adminMode) return getStamina(env, uid, true);
+  const s = await getStamina(env, uid, false);
+  const used = Math.min(STAMINA_MAX, s.used + 1);
+  try {
+    await env.DB.prepare('INSERT INTO app_meta (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v')
+      .bind(STAMINA_KEY + uid, JSON.stringify({ day: s.day, used })).run();
+  } catch (_) {}
+  return { ...s, used, left: Math.max(0, STAMINA_MAX - used) };
+}
+
 async function getProfile(env, uid, adminMode = false) {
   const { results } = await env.DB.prepare('SELECT uid,nickname,stones,total_pulls,sign_date FROM users WHERE uid=?').bind(uid).all();
   const u = results[0];
@@ -79,13 +108,14 @@ async function getProfile(env, uid, adminMode = false) {
   const pityRows = await env.DB.prepare('SELECT pool_type,pity FROM user_pity WHERE uid=?').bind(uid).all();
   const pity = { normal: 0, archive: 0, festival: 0 };
   for (const r of pityRows.results) pity[r.pool_type] = r.pity;
+  const stamina = await getStamina(env, uid, adminMode);
   // 管理员登录态：专属名字 XingHe-AI、无限石头（前端显示 ∞）、无需再取用户名
   if (adminMode) {
     return {
       uid: u.uid, nickname: ADMIN_NICKNAME, needsName: false,
       stones: u.stones, infinite: true,
       totalPulls: u.total_pulls, signDate: u.sign_date,
-      pity, spark: u.total_pulls % 200
+      pity, spark: u.total_pulls % 200, stamina
     };
   }
   let nickname = u.nickname;
@@ -94,7 +124,7 @@ async function getProfile(env, uid, adminMode = false) {
   return {
     uid: u.uid, nickname, needsName, stones: u.stones,
     totalPulls: u.total_pulls, signDate: u.sign_date,
-    pity, spark: u.total_pulls % 200
+    pity, spark: u.total_pulls % 200, stamina
   };
 }
 
@@ -275,8 +305,11 @@ async function draw(request, env, uid, adminMode = false) {
   const { results: users } = await env.DB.prepare('SELECT stones,total_pulls FROM users WHERE uid=?').bind(uid).all();
   if (!users.length) return fail('玩家不存在', 404);
   const totalBefore = users[0].total_pulls || 0;
-  // 管理员登录态石头无限：不校验余额、不扣费
+  // 管理员登录态石头/体力无限：不校验余额、不扣费
   if (!adminMode && users[0].stones < cost) return fail('石头不足，请先签到或领取测试额度');
+  // 每日体力：单抽/十连均消耗 1；体力耗尽需等次日北京时间重置；管理员无限
+  const staminaBefore = await getStamina(env, uid, adminMode);
+  if (!adminMode && staminaBefore.left <= 0) return fail('今日体力已用完（999/999），请明天再来');
 
   const pityRow = await env.DB.prepare('SELECT pity FROM user_pity WHERE uid=? AND pool_type=?').bind(uid, pool.type).all();
   const pity = pityRow.results[0]?.pity || 0;
@@ -311,9 +344,11 @@ async function draw(request, env, uid, adminMode = false) {
       .bind(uid, poolId, pool.name, r.name, r.star, r.isUp, r.pityHit ? 1 : 0, now));
   }
   await env.DB.batch(stmts);
+  // 消耗 1 体力（管理员不扣）
+  await consumeStamina(env, uid, adminMode);
 
   const profile = await getProfile(env, uid, adminMode);
-  return reply({ results: outcome.results, cost, poolName: pool.name, stones: profile.stones, infinite: !!adminMode, pity: outcome.pity, reveal: reveal.reveal, blueToGold: reveal.blueToGold, guaranteed: reveal.guaranteed, totalPulls: profile.totalPulls, profile });
+  return reply({ results: outcome.results, cost, poolName: pool.name, stones: profile.stones, infinite: !!adminMode, pity: outcome.pity, reveal: reveal.reveal, blueTransition: reveal.blueTransition, blueToGold: reveal.blueToGold, guaranteed: reveal.guaranteed, totalPulls: profile.totalPulls, profile });
 }
 
 /* ================= 背包 ================= */
