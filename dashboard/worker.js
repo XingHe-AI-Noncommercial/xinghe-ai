@@ -2,11 +2,12 @@
  * 招募系统 · 单文件 Worker（适用于 Cloudflare Dashboard 网页 Quick Edit）
  * 用法：Dashboard → Workers & Pages → 创建 Worker → 编辑代码，把本文件全部内容粘贴进去并部署。
  * 需在 Worker 设置中绑定一个 D1 数据库，变量名填 DB。
- * 建表 SQL 见同目录 init.sql（在 D1 控制台“执行查询”粘贴运行）。
+ * 本文件由 build_all.py 自动生成：合并 crypto.js + gacha.js + index.js 并内联两个 HTML 页面。
  * ============================================================ */
 function htmlPage(body) {
   return new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
+
 
 /* ===== crypto.js ===== */
 // Cloudflare Workers 兼容：只使用 Web Crypto API，不使用 Node.js 的 crypto 模块。
@@ -69,6 +70,7 @@ function makeCookie(name, value, { secure = false, maxAge = 86400 * 30 } = {}) {
   return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=${maxAge}`;
 }
 
+
 /* ===== gacha.js ===== */
 const PITY_LIMIT = 100;
 
@@ -129,719 +131,26 @@ function ppmFromPct(value) {
   return ppm;
 }
 
+
 /* ===== 内联页面 ===== */
 
-const HTML_INDEX = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>招募 · 正式版（Cloudflare Workers + D1）</title>
-<style>
-:root{--blue:#1a73e8;--deep:#0d2b52;--gold:#ffd36e;--q4a:#ff5fa2;--q4b:#ffd36e;--q4c:#5ff0d6;--ink:#f7f5f0}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;min-height:100%}
-body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#fff;padding-top:18px;padding-bottom:40px;
- background:repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 2px,transparent 2px 14px),
- linear-gradient(165deg,var(--deep) 0%,#12428c 55%,var(--blue) 100%);background-attachment:fixed;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5;animation:twinkle 5s ease-in-out infinite alternate;
- background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 99%,transparent),radial-gradient(1.5px 1.5px at 78% 12%,#fff 99%,transparent),
- radial-gradient(1px 1px at 34% 62%,#cfe4ff 99%,transparent),radial-gradient(2px 2px at 88% 74%,#fff 99%,transparent),
- radial-gradient(1px 1px at 56% 34%,#fff 99%,transparent),radial-gradient(2px 2px at 66% 80%,#cfe4ff 99%,transparent)}
-@keyframes twinkle{from{opacity:.25}to{opacity:.7}}
-.wrap{position:relative;z-index:1;max-width:880px;margin:0 auto;padding:0 16px}
-#top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 18px}
-.stones{display:flex;align-items:center;gap:7px;font-weight:700;font-size:17px;text-shadow:0 1px 6px rgba(0,0,0,.4)}
-.gem{width:18px;height:18px;background:linear-gradient(135deg,#7ff0e0,#1a9fd8);clip-path:polygon(50% 0,100% 38%,50% 100%,0 38%);box-shadow:0 0 10px #4fd8e8}
-.top-r{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.92}
-.nick{background:rgba(0,0,0,.22);border-radius:999px;padding:6px 12px}
-.mini{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer}
-.mini:hover:not([disabled]){background:rgba(255,255,255,.24)}
-.mini:active:not([disabled]){transform:scale(.95)}
-.mini[disabled]{opacity:.45;cursor:not-allowed}
-h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
-.sub{font-size:12px;opacity:.72;margin:0 0 22px;letter-spacing:3px}
-#home{display:block}
-#poolList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.pool-card{position:relative;border-radius:18px;padding:18px;min-height:230px;cursor:pointer;display:flex;flex-direction:column;
- background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.06));border:1.5px solid rgba(255,255,255,.35);
- box-shadow:0 8px 24px rgba(0,0,0,.22);transition:transform .2s ease,box-shadow .2s ease}
-.pool-card.normal{border-color:rgba(140,195,255,.8);background:linear-gradient(150deg,rgba(26,115,232,.5),rgba(255,255,255,.07) 70%)}
-.pool-card.archive{border-color:rgba(255,201,60,.9);background:linear-gradient(150deg,rgba(255,211,110,.16),rgba(255,255,255,.06) 70%);
- box-shadow:0 0 0 1px rgba(255,224,150,.6),0 8px 26px rgba(255,190,60,.25)}
-.pool-card:hover{transform:translateY(-6px);box-shadow:0 18px 36px rgba(0,0,0,.38),0 0 24px rgba(130,195,255,.4)}
-.pool-card.archive:hover{box-shadow:0 18px 36px rgba(0,0,0,.38),0 0 28px rgba(255,200,90,.55)}
-.pool-card:active{transform:scale(.985)}
-.pool-card.disabled{cursor:not-allowed;filter:grayscale(.85) brightness(.72);opacity:.68}
-.pool-card.disabled:hover{transform:none;box-shadow:0 8px 24px rgba(0,0,0,.22)}
-.corner{position:absolute;top:0;right:16px;background:linear-gradient(90deg,#ffd36e,#ff9d5c);color:#4a2a00;font-size:11px;font-weight:800;padding:3px 10px;border-radius:0 0 8px 8px;letter-spacing:1px}
-.corner.dim{background:linear-gradient(90deg,#b9b9b9,#8f8f8f);color:#333}
-.pool-name{font-size:20px;font-weight:800;letter-spacing:2px}
-.pool-desc{font-size:11px;opacity:.78;margin-top:5px;line-height:1.6;min-height:34px}
-.ups{display:flex;gap:10px;margin:10px 0 6px}
-.up{width:54px;height:54px;border-radius:12px;position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(180,205,240,.55),rgba(80,120,180,.35));
- border:1.5px solid rgba(255,255,255,.45);display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px;font-size:8px;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
-.up.s4{border-color:#ff8ec4;box-shadow:0 0 12px rgba(255,95,162,.65)}
-.up.s3{border-color:#ffd36e;box-shadow:0 0 9px rgba(255,201,60,.55)}
-.up .badge{position:absolute;top:2px;left:3px;font-size:8px;font-weight:800;background:rgba(0,0,0,.42);border-radius:4px;padding:1px 4px;color:#ffe9a8}
-.remain{font-size:11px;opacity:.88;margin:2px 0 8px}
-.remain b{color:#aef7ec;font-variant-numeric:tabular-nums;letter-spacing:.5px}
-.rates{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
-.rate{background:rgba(0,0,0,.28);border-radius:8px;padding:5px 9px;font-size:11px}
-.rate b{color:#ffd97a}
-.pool-card .btn{margin-top:auto}
-.ready-tag{align-self:flex-start;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:800;letter-spacing:2px;margin-top:14px}
-.btn{display:block;width:100%;border:none;border-radius:12px;padding:13px;background:#fff;color:var(--blue);font-size:15px;font-weight:800;letter-spacing:2px;
- cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2);transition:transform .15s,box-shadow .15s}
-.btn:hover:not([disabled]){box-shadow:0 6px 20px rgba(255,255,255,.4)}
-.btn:active:not([disabled]){transform:scale(.98)}
-.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
-.btn.ghost{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35);box-shadow:none}
-.btn.gold{background:linear-gradient(90deg,#ffd36e,#ff9d5c);color:#4a2a00}
-.foot-links{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px;font-size:11px;opacity:.8}
-.foot-links span{border-bottom:1px dashed rgba(255,255,255,.5);padding-bottom:2px;cursor:pointer}
-#gacha{display:none}
-.g-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
-.back,.pool-chip{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:7px 13px;font-size:12px;cursor:pointer}
-.pool-chip{background:rgba(0,0,0,.28);font-size:13px;font-weight:700;padding:7px 14px}
-.back:hover:not([disabled]),.pool-chip:hover:not([disabled]){background:rgba(255,255,255,.24)}
-.back[disabled],.pool-chip[disabled]{opacity:.45;cursor:not-allowed}
-.banner{height:190px;border-radius:18px;background:rgba(200,210,230,.12);border:1px solid rgba(255,255,255,.28);display:flex;flex-direction:column;
- align-items:center;justify-content:center;gap:10px;margin-bottom:16px;position:relative;overflow:hidden}
-.banner.archive{border-color:rgba(255,201,60,.8);box-shadow:inset 0 0 0 1px rgba(255,224,150,.4)}
-.banner .ph{width:82px;height:82px;border-radius:14px;background:rgba(255,255,255,.12);border:1px dashed rgba(255,255,255,.4);display:flex;align-items:center;justify-content:center;font-size:10px;opacity:.75}
-.banner .bn{font-size:17px;letter-spacing:4px;font-weight:700}
-.banner .bt{font-size:11px;opacity:.72}
-.banner .bups{display:flex;gap:8px;margin-top:2px}
-.banner .bups .up{width:42px;height:42px}
-.info{background:rgba(0,0,0,.22);border-radius:12px;padding:11px 13px;font-size:11px;line-height:1.95;margin-bottom:16px;opacity:.94}
-.info b{color:#ffd97a}
-.btns{display:flex;gap:10px}
-.btns .btn{flex:1}
-.btn small{display:block;font-size:10px;font-weight:500;letter-spacing:0;opacity:.68;margin-top:3px}
-.tip{font-size:11px;opacity:.6;text-align:center;margin-top:14px}
-.modal{position:fixed;inset:0;z-index:60;background:rgba(4,12,30,.78);display:flex;align-items:center;justify-content:center;padding:20px}
-.modal[hidden],#stage[hidden],.layer[hidden],#switch[hidden]{display:none}
-.box{width:100%;max-width:360px;background:#f7f8fc;color:#172a4a;border-radius:18px;padding:20px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)}
-.box h3{margin:0 0 10px;font-size:17px;letter-spacing:2px}
-.box p{font-size:13px;line-height:1.8;margin:0 0 18px;color:#42557a}
-.box .row{display:flex;gap:10px}
-.box .row button{flex:1;border:none;border-radius:10px;padding:11px;font-size:14px;font-weight:700;cursor:pointer}
-.b-ok{background:var(--blue);color:#fff}.b-no{background:#e3e8f2;color:#42557a}
-#stage{position:fixed;inset:0;z-index:70;background:rgba(3,9,24,.97);overflow:hidden}
-.layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
-#black{font-size:12px;letter-spacing:4px;opacity:.7;animation:fadein .4s}
-@keyframes fadein{from{opacity:0}to{opacity:.7}}
-#board{background:rgba(3,9,24,.9)}
-.board-paper{width:min(90vw,600px);background:var(--ink);border:2px solid #d9bd7a;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.6),inset 0 0 40px rgba(180,150,90,.12);padding:14px 18px;color:#2b2b2b;position:relative}
-.bp-label{font-size:11px;letter-spacing:3px;color:#8a7b5c}
-#signSvg{width:100%;height:130px;touch-action:none;cursor:crosshair;border-bottom:1px dashed rgba(120,100,60,.35);display:block}
-#signPath{fill:none;stroke:#1d2b52;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
-.bp-foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px;font-size:11px;color:#6b5f49}
-.seal{width:52px;height:52px;border:2px solid rgba(190,60,60,.65);color:rgba(190,60,60,.75);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:9px;text-align:center;line-height:1.4;transform:rotate(-12deg)}
-.bp-tip{font-size:11px;color:#cfe0ff;margin-top:14px;opacity:.85}
-#grid-layer{padding:14px}
-#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;width:min(96vw,620px);perspective:800px}
-.card{aspect-ratio:3/4.2;min-width:0;position:relative;transform-style:preserve-3d;animation:popin .45s backwards}
-@keyframes popin{from{transform:translateY(60px) scale(.8);opacity:0}to{transform:none;opacity:1}}
-.inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .35s}
-.card.flipped .inner{transform:rotateY(180deg)}
-.face{position:absolute;inset:0;border-radius:9px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;display:flex;align-items:center;justify-content:center}
-.back{background:linear-gradient(160deg,#e8edf5,#b9c6da);border:2px solid rgba(255,255,255,.85);box-shadow:0 0 16px rgba(235,242,255,.75),inset 0 0 18px rgba(255,255,255,.6)}
-.back::after{content:"✦";font-size:22px;color:rgba(90,110,140,.7)}
-.front{transform:rotateY(180deg);background:#f3f6fc;color:#1b2b48;flex-direction:column;border:2px solid #fff;gap:4px;padding:4px}
-.front .art{flex:1;width:100%;background:rgba(170,185,210,.35);border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#5a6b88;text-align:center;padding:2px}
-.front .nm{font-size:9px;font-weight:800;line-height:1.2;text-align:center}
-.front .st{font-size:8px;letter-spacing:-1px}
-.q2 .back{background:linear-gradient(160deg,#124a9e,#4a9eff);border-color:#a9d0ff;box-shadow:0 0 16px rgba(74,158,255,.85);animation:breatheBlue 1.6s infinite alternate}
-.q3 .back{background:linear-gradient(160deg,#4a2b8f,#a970ff);border-color:#d3b0ff;box-shadow:0 0 18px rgba(169,112,255,.9)}
-.q3 .back::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 12%,rgba(255,255,255,.55) 15%,transparent 18% 40%,rgba(255,255,255,.4) 43%,transparent 46% 70%,rgba(255,255,255,.5) 73%,transparent 76%);animation:spin 3s linear infinite}
-.q4 .back{border-color:#fff;background:linear-gradient(120deg,var(--q4a),var(--q4b),var(--q4c),var(--q4a));background-size:300% 300%;animation:rainbow 3s ease infinite,float 1.8s ease-in-out infinite alternate;box-shadow:0 0 26px rgba(255,120,190,.95)}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes breathe{to{box-shadow:0 0 26px rgba(169,112,255,1)}}
-@keyframes breatheBlue{to{box-shadow:0 0 26px rgba(74,158,255,1)}}
-@keyframes rainbow{0%{background-position:0 50%}50%{background-position:100% 50%}100%{background-position:0 50%}}
-@keyframes float{to{transform:translateY(-6px)}}
-@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
-body.shake .wrap,body.shake #grid{animation:shake .3s}
-#flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 50%,rgba(255,255,255,.95) 0%,rgba(255,150,210,.55) 28%,transparent 65%),linear-gradient(90deg,transparent 42%,rgba(255,211,110,.5) 50%,transparent 58%);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
-#flash.on{animation:flashin 1.6s ease forwards}
-@keyframes flashin{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}
-#flash .big{font-size:clamp(40px,12vw,86px);font-weight:900;background:linear-gradient(90deg,#ff5fa2,#ffd36e,#5ff0d6);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(255,255,255,.8))}
-#flash .cap{font-size:13px;letter-spacing:6px;color:#fff;text-shadow:0 0 12px #ff8ac4}
-/* 彩卡专场演出（蔚蓝档案风格） */
-#starShow{background:radial-gradient(ellipse at 50% 38%,rgba(255,255,255,.16),transparent 62%),linear-gradient(135deg,#3a1c71,#d76d77 42%,#ffaf7b 66%,#6a11cb);background-size:100% 100%;overflow:hidden;cursor:pointer}
-#starShow::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 8%,rgba(255,255,255,.20) 10%,transparent 12% 25%,rgba(255,255,255,.14) 27%,transparent 29% 50%,rgba(255,255,255,.20) 52%,transparent 54% 75%,rgba(255,255,255,.14) 77%,transparent 79%);animation:spin 9s linear infinite}
-.ss-inner{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:20px;animation:ssIn .5s cubic-bezier(.2,.8,.2,1)}
-@keyframes ssIn{from{opacity:0;transform:translateY(30px) scale(.86)}to{opacity:1;transform:none}}
-.ss-label{font-size:12px;letter-spacing:8px;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.95);padding-left:8px}
-.ss-card{width:min(58vw,250px);aspect-ratio:3/4.2;border-radius:16px;background:linear-gradient(160deg,#fff,#ffe9f4);border:3px solid #fff;box-shadow:0 0 0 3px rgba(255,120,190,.7),0 0 40px rgba(255,200,220,.85);overflow:hidden;display:flex;flex-direction:column}
-.ss-art{flex:1;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(255,120,190,.22),rgba(110,80,255,.22));font-size:clamp(18px,5.5vw,34px);font-weight:900;color:#b23a72;text-shadow:0 2px 0 #fff;padding:12px;text-align:center;line-height:1.3}
-.ss-foot{background:linear-gradient(90deg,#fff2f8,#ffe3ef);padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:3px}
-.ss-foot .n{font-size:15px;font-weight:800;color:#7a2b54}
-.ss-foot .s{font-size:13px;color:#d48a00;letter-spacing:-1px}
-.ss-up{display:none;font-size:10px;font-weight:800;color:#fff;background:#ff5fa2;border-radius:999px;padding:2px 9px;margin-top:2px}
-.ss-count{font-size:13px;letter-spacing:2px;color:#fff;text-shadow:0 0 12px #ff8ac4}
-.ss-tip{font-size:11px;letter-spacing:2px;color:rgba(255,255,255,.8);margin-top:4px;animation:twinkle 1s infinite alternate}
-#finish{background:rgba(3,9,24,.88);padding:20px}
-.sum{width:min(92vw,520px);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:18px;text-align:center;font-size:12px;line-height:2}
-.sum h3{margin:0 0 8px;font-size:18px;letter-spacing:3px}
-.sum .row{display:flex;gap:8px;margin-top:14px}
-#switch{position:fixed;inset:0;z-index:65;background:rgba(4,12,30,.8);display:flex;align-items:center;justify-content:center;padding:20px}
-#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:95;background:rgba(10,30,70,.95);border:1px solid #7ff0e0;border-radius:999px;padding:9px 18px;font-size:13px;font-weight:700;color:#aef7ec;opacity:0;transition:opacity .25s;white-space:nowrap}
-#toast.on{opacity:1}
-#errbar{display:none;background:rgba(150,20,30,.9);color:#fff;font-size:12px;padding:8px 14px;text-align:center;position:fixed;left:0;right:0;top:0;z-index:99}
-@media (max-width:680px){.wrap{padding:0 12px}h1.title{font-size:28px;letter-spacing:6px}#poolList{grid-template-columns:1fr;gap:12px}.pool-card{min-height:160px;padding:15px}.up{width:48px;height:48px}.nick{display:none}.btns{flex-direction:column}#grid{gap:5px;width:96vw}}
-</style>
-</head>
-<body>
-<div id="errbar"></div>
-<div class="wrap">
-  <div id="top">
-    <div class="stones"><i class="gem"></i><span id="stoneNum">…</span></div>
-    <div class="top-r"><span class="nick" id="nick">…</span><button class="mini" id="signBtn" onclick="signin()">每日签到 +24000</button></div>
-  </div>
-
-  <div id="home">
-    <h1 class="title">招募</h1>
-    <p class="sub">选择你的招募方式</p>
-    <div id="poolList"><p style="opacity:.7;font-size:13px">正在获取当期卡池…</p></div>
-    <div class="foot-links"><span onclick="toast('招募记录：请在管理端查看抽卡流水')">招募记录</span><span onclick="toast('概率详情由服务端下发')">概率详情</span><span id="sparkTxt">招募点数 0 / 200</span></div>
-  </div>
-
-  <div id="gacha">
-    <div class="g-head">
-      <button class="back" id="backBtn" onclick="goHome()">← 返回招募选择</button>
-      <button class="pool-chip" id="chip" onclick="openSwitch()">卡池 ▾</button>
-    </div>
-    <div class="banner" id="banner">
-      <div class="ph">立绘占位框</div>
-      <div class="bn" id="bannerName">招募</div>
-      <div class="bt" id="bannerTime">当期卡池</div>
-      <div class="bups" id="bannerUps"></div>
-    </div>
-    <div class="info" id="infoBox"></div>
-    <div class="btns">
-      <button class="btn" id="b1" onclick="ask(1)">1回招募<small>120 stones</small></button>
-      <button class="btn" id="b10" onclick="ask(10)">10回招募<small>1200 stones</small></button>
-    </div>
-    <p class="tip">十连保底：至少九白一蓝（必出 ≥1 张 2★）　·　概率与扣费均由服务端计算</p>
-  </div>
-</div>
-
-<div class="modal" id="confirm" hidden>
-  <div class="box">
-    <h3>招募确认</h3>
-    <p id="confirmTxt"></p>
-    <div class="row"><button class="b-no" onclick="closeConfirm()">取消</button><button class="b-ok" onclick="doDraw()">确定</button></div>
-  </div>
-</div>
-
-<div id="switch" hidden>
-  <div class="box">
-    <h3>切换卡池</h3>
-    <p>仅显示当前开启中的卡池（最多 2 个）</p>
-    <div id="switchList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px"></div>
-    <button class="b-no" style="width:100%;border:none;border-radius:10px;padding:10px;cursor:pointer" onclick="closeSwitch()">关闭</button>
-  </div>
-</div>
-
-<div id="stage" hidden>
-  <div class="layer" id="black" hidden>正在连接……</div>
-  <div class="layer" id="board" hidden>
-    <div class="board-paper">
-      <div class="bp-label">招 募 记 录</div>
-      <svg id="signSvg" viewBox="0 0 600 130" preserveAspectRatio="none"><path id="signPath" d=""></path></svg>
-      <div class="bp-foot"><div id="signFoot" style="opacity:0">签署：<span id="signWho">玩家</span>　<span id="signDate"></span></div><div class="seal">学园都市<br>招募局</div></div>
-    </div>
-    <div class="bp-tip">按住白板拖动签字 · 签完自动进入招募　｜　<button class="mini" onclick="skipSign()">跳过签名</button></div>
-  </div>
-  <div class="layer" id="grid-layer" hidden><div id="grid"></div></div>
-  <div id="flash"><div class="big" id="flashName">★4</div><div class="cap">新品登场</div></div>
-  <div class="layer" id="starShow" hidden>
-    <div class="ss-inner">
-      <div class="ss-label">彩 卡 登 场</div>
-      <div class="ss-card">
-        <div class="ss-art" id="ssArt"></div>
-        <div class="ss-foot"><div class="n" id="ssName"></div><div class="s" id="ssStars">★★★★</div><div class="ss-up" id="ssUp">UP</div></div>
-      </div>
-      <div class="ss-count" id="ssCount"></div>
-      <div class="ss-tip">点击任意处继续 ▸</div>
-    </div>
-  </div>
-  <div class="layer" id="finish" hidden>
-    <div class="sum">
-      <h3>招募结果</h3>
-      <div id="sumTxt"></div>
-      <div class="row"><button class="btn ghost" onclick="closeStage()">关闭</button><button class="btn" onclick="closeStage();ask(10)">再次招募</button></div>
-    </div>
-  </div>
-</div>
-<div id="toast"></div>
-
-<script>
-const $ = s => document.querySelector(s);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const STARS = {1:'★',2:'★★',3:'★★★',4:'★★★★'};
-let pools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null;
-
-function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1900); }
-function showErr(msg){ const e=$('#errbar'); e.textContent='⚠ '+msg; e.style.display='block'; }
-async function api(path, opts={}){
-  const res = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts));
-  const data = await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(data.error || ('请求失败 '+res.status));
-  return data;
-}
-function todayStr(){ const d=new Date(Date.now()+8*3600000); return d.toISOString().slice(0,10); }
-function remainText(endAt){
-  let ms=endAt-Date.now(); if(ms<=0) return '已结束';
-  const d=Math.floor(ms/86400000); ms%=86400000;
-  const h=Math.floor(ms/3600000); ms%=3600000;
-  const m=Math.floor(ms/60000), s=Math.floor(ms%60000/1000);
-  return \`剩余 \${d}天 \${String(h).padStart(2,'0')}:\${String(m).padStart(2,'0')}:\${String(s).padStart(2,'0')}\`;
-}
-
-function renderTop(){
-  if(!me) return;
-  $('#stoneNum').textContent = me.stones.toLocaleString();
-  $('#nick').textContent = me.nickname;
-  $('#sparkTxt').textContent = '招募点数 '+me.spark+' / 200'+(me.totalPulls>=200?'（可兑换·演示）':'');
-  const done = me.signDate === todayStr();
-  $('#signBtn').disabled = done;
-  $('#signBtn').textContent = done ? '今日已签到' : '每日签到 +24000';
-}
-async function signin(){
-  try{
-    const d = await api('/api/auth/signin',{method:'POST',body:'{}'});
-    me = d.profile; renderTop();
-    toast(d.ok ? '+'+d.bonus+' stones' : d.message);
-  }catch(e){ toast(e.message); }
-}
-
-function upsHtml(p){
-  return (p.ups||[]).slice(0,2).map(u=>\`<div class="up s\${u.star}"><span class="badge">\${u.star}★UP</span>\${u.name}</div>\`).join('');
-}
-function activeCard(p){
-  const archive = p.type==='archive';
-  return \`<div class="pool-card \${archive?'archive':'normal'}" onclick="enter('\${p.id}')">
-    \${archive?'<div class="corner">档案</div>':''}
-    <div class="pool-name">\${p.name}</div>
-    <div class="pool-desc">\${p.note}</div>
-    <div class="ups">\${upsHtml(p)}</div>
-    <div class="remain">⏳ <b data-end="\${p.endAt}">\${remainText(p.endAt)}</b></div>
-    <div class="rates"><div class="rate">4★ <b>\${p.rates.r4}</b></div><div class="rate">3★ <b>\${p.rates.r3}</b></div></div>
-    <button class="btn \${archive?'gold':''}" onclick="event.stopPropagation();enter('\${p.id}')">进入招募</button></div>\`;
-}
-function readyCard(type){
-  const archive=type==='archive', name=archive?'档案招募':'普通招募';
-  return \`<div class="pool-card \${archive?'archive':'normal'} disabled">
-    \${archive?'<div class="corner dim">档案</div>':''}
-    <div class="pool-name">\${name}</div><div class="pool-desc">当前无开启中的当期卡池，请稍后再来查看。</div>
-    <div class="ups"></div><div class="remain">— 暂无当期卡池 —</div><div class="rates"></div>
-    <div class="ready-tag">招募准备中</div><button class="btn" disabled>进入招募</button></div>\`;
-}
-function renderHome(){
-  $('#poolList').innerHTML = ['normal','archive'].map(t=>{
-    const p = pools.find(x=>x.type===t); return p ? activeCard(p) : readyCard(t);
-  }).join('');
-  startCountdown();
-}
-function startCountdown(){ clearInterval(cdTimer); cdTimer=setInterval(()=>{
-  document.querySelectorAll('[data-end]').forEach(el=>el.textContent=remainText(Number(el.dataset.end)));
-},1000); }
-
-function enter(id){
-  const p=pools.find(x=>x.id===id);
-  if(!p){ toast('该卡池当前未开放'); return; }
-  cur=p; $('#home').style.display='none'; $('#gacha').style.display='block'; renderGacha(); window.scrollTo(0,0);
-}
-function goHome(){
-  if(busy){ toast('演出进行中，暂不可返回'); return; }
-  $('#gacha').style.display='none'; $('#home').style.display='block'; renderHome(); window.scrollTo(0,0);
-}
-function renderGacha(){
-  if(!cur||!me) return;
-  $('#chip').textContent = cur.name+' ▾';
-  $('#bannerName').textContent = cur.name;
-  $('#bannerTime').textContent = '当期卡池 · '+remainText(cur.endAt);
-  $('#banner').classList.toggle('archive', cur.type==='archive');
-  $('#bannerUps').innerHTML = upsHtml(cur);
-  const pit = me.pity[cur.id] || 0;
-  $('#infoBox').innerHTML =
-    \`4★ <b>\${cur.rates.r4}</b>　3★ <b>\${cur.rates.r3}</b>　2★ <b>\${cur.rates.r2}</b>　1★ <b>\${cur.rates.r1}</b><br>\`+
-    \`第 100 抽必出彩，其中 \${cur.upRate} 升为 4★　｜　200 抽天井　｜　十连保底：至少九白一蓝<br>\`+
-    \`本池距彩保底：<b>\${100-pit}</b> 抽　｜　单抽 120 / 十连 1200 stones\`;
-}
-function openSwitch(){
-  if(busy){ toast('演出进行中，暂不可切换'); return; }
-  $('#switchList').innerHTML = pools.slice(0,2).map(p=>
-    \`<button class="\${p.id===cur.id?'b-ok':'b-no'}" style="border:none;border-radius:10px;padding:11px;cursor:pointer;font-size:13px" onclick="pick('\${p.id}')">\${p.name}　4★ \${p.rates.r4} / 3★ \${p.rates.r3}</button>\`
-  ).join('') || '<p style="font-size:12px">暂无可切换的当期卡池</p>';
-  $('#switch').hidden=false;
-}
-function pick(id){ cur=pools.find(p=>p.id===id)||cur; closeSwitch(); renderGacha(); toast('已切换至 '+cur.name+'（pity 独立继承）'); }
-function closeSwitch(){ $('#switch').hidden=true; }
-function ask(n){
-  if(busy) return;
-  const cost = n===10?1200:120;
-  if(me.stones < cost){ toast('stones 不足，请先签到'); return; }
-  pending=n; $('#confirmTxt').textContent=\`将消耗 \${cost} stones 进行 \${n} 回招募，是否继续？\`; $('#confirm').hidden=false;
-}
-function closeConfirm(){ $('#confirm').hidden=true; }
-function setBusy(v){
-  busy=v; $('#b1').disabled=v; $('#b10').disabled=v; $('#chip').disabled=v; $('#backBtn').disabled=v;
-}
-async function doDraw(){
-  closeConfirm();
-  if(busy) return;
-  setBusy(true);
-  try{
-    const d = await api('/api/gacha/draw',{method:'POST',body:JSON.stringify({poolId:cur.id,count:pending})});
-    me = d.profile; renderTop();
-    $('#signWho').textContent = me.nickname;
-    await play(d.results, d.cost, d);
-  }catch(e){ toast(e.message); }
-  finally{ setBusy(false); renderGacha(); }
-}
-
-function show(id){ $('#'+id).hidden=false; }
-function hide(id){ $('#'+id).hidden=true; }
-async function play(result, cost, d){
-  $('#stage').hidden=false;
-  show('black'); await sleep(400); hide('black');
-  await signPhase(); await backPhase(result); await flipPhase(result);
-  $('#flash').classList.remove('on');
-  $('#sumTxt').innerHTML =
-    \`本次获得 \${result.length} 张卡　\`+[1,2,3,4].map(s=>\`\${s}★×\${result.filter(r=>r.star===s).length}\`).join('　')+
-    \`<br>卡池：\${d.poolName}　｜　消耗 \${cost} stones　｜　余额 \${d.stones.toLocaleString()}\`+
-    \`<br>本池距彩保底：\${100-(d.pity||0)} 抽\`+
-    (me.spark===0 && me.totalPulls>0 ? '<br><b style="color:#ffd97a">招募点数已满，可兑换（演示）</b>':'');
-  show('finish');
-}
-function closeStage(){ $('#stage').hidden=true; hide('finish'); hide('grid-layer'); hide('starShow'); $('#grid').innerHTML=''; $('#flash').classList.remove('on'); window._skipStar=null; }
-let starResolve=null, starQueue=[], starIdx=0;
-function skipStar(){ if(window._skipStar) window._skipStar(); else if(starResolve) starResolve(); }
-function showStarCard(r, idx, total){
-  return new Promise(resolve=>{
-    starResolve=resolve;
-    $('#ssArt').textContent = r.name;
-    $('#ssName').textContent = r.name;
-    $('#ssStars').textContent = STARS[r.star] + (r.isUp?' UP':'');
-    $('#ssUp').style.display = r.isUp?'block':'none';
-    $('#ssCount').textContent = \`彩卡 \${idx} / \${total}\`;
-    show('starShow');
-    const inner=$('#starShow .ss-inner'); inner.style.animation='none'; void inner.offsetWidth; inner.style.animation='';
-    const done=()=>{ if(window._starDone)return; window._starDone=true; hide('starShow'); starResolve=null; window._skipStar=null; resolve(); };
-    window._skipStar=done;
-    el.onclick=done;
-    window._starDone=false;
-  });
-}
-let signResolve=null;
-function skipSign(){ if(window._skipFinish) window._skipFinish(); else if(signResolve) signResolve(); }
-function signPhase(){
-  return new Promise(resolve=>{
-    signResolve=resolve;
-    const svg=$('#signSvg'), path=$('#signPath');
-    let pts=[], drawing=false, done=false;
-    path.setAttribute('d',''); $('#signFoot').style.opacity=0; $('#signDate').textContent=todayStr(); show('board');
-    const pos=e=>{const r=svg.getBoundingClientRect();return [(e.clientX-r.left)/r.width*600,(e.clientY-r.top)/r.height*130];};
-    const draw=()=>path.setAttribute('d',pts.length?'M '+pts.map(p=>p.join(' ')).join(' L '):'');
-    function finish(){ if(done)return; done=true; $('#signFoot').style.transition='opacity .3s'; $('#signFoot').style.opacity=1;
-      setTimeout(()=>{hide('board');signResolve=null;resolve();},600); }
-    svg.onpointerdown=e=>{drawing=true;pts=[pos(e)];draw();try{svg.setPointerCapture(e.pointerId)}catch(_){}};
-    svg.onpointermove=e=>{if(!drawing)return;pts.push(pos(e));draw();};
-    svg.onpointerup=()=>{if(!drawing)return;drawing=false;if(pts.length>3)finish();};
-    svg.onpointercancel=()=>{drawing=false;};
-    window._skipFinish=finish;
-  });
-}
-async function backPhase(result){
-  const g=$('#grid'); g.innerHTML='';
-  result.forEach((r,i)=>{
-    const d=document.createElement('div'); d.className='card q'+r.star; d.style.animationDelay=(i*0.07)+'s';
-    d.innerHTML=\`<div class="inner"><div class="face back"></div><div class="face front"><div class="art">立绘占位<br>\${r.name}</div><div class="nm">\${r.name}</div><div class="st" style="color:\${['','#8a97ad','#4a9eff','#a970ff','#ff5fa2'][r.star]}">\${STARS[r.star]}\${r.isUp?' UP':''}</div></div></div>\`;
-    g.appendChild(d);
-  });
-  show('grid-layer');
-  if(result.some(r=>r.star===4)){ $('#flash').classList.add('on'); await sleep(300); $('#flash').classList.remove('on'); }
-  await sleep(900);
-}
-async function flipPhase(result){
-  const cards=[...document.querySelectorAll('#grid .card')];
-  // 按抽卡顺序逐张揭晓（第 1 张 → 第 10 张），不再按稀有度从低到高排序
-  const order=result.map((r,i)=>i);
-  const goldCards=result.map((r,i)=>({r,i})).filter(x=>x.r.star===4);
-  let starNo=0;
-  for(const i of order){
-    const card=cards[i], r=result[i]; card.classList.add('flipped');
-    if(r.star===3){ document.body.classList.add('shake'); setTimeout(()=>document.body.classList.remove('shake'),300); }
-    if(r.star===4){
-      $('#flashName').textContent='★4'; $('#flash').classList.add('on'); await sleep(1150); $('#flash').classList.remove('on');
-      starNo++;
-      await showStarCard(r, starNo, goldCards.length); // 彩卡专场：展示这张卡是什么
-    } else await sleep(480);
-  }
-  await sleep(300);
-}
-
-(async function init(){
-  try{
-    const [profile, data] = await Promise.all([api('/api/me'), api('/api/public/pools')]);
-    me=profile; pools=data.pools; renderTop(); renderHome();
-    if(me.signDate!==todayStr()) setTimeout(()=>toast('每日签到已就绪，点右上角领取 24000 stones'),500);
-  }catch(e){ showErr('初始化失败：'+e.message); }
-})();
-</script>
-</body>
-</html>
-`;
+const HTML_INDEX = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\">\n<title>招募 · 正式版（Cloudflare Workers + D1）</title>\n<style>\n:root{--blue:#1a73e8;--deep:#0d2b52;--gold:#ffd36e;--q4a:#ff5fa2;--q4b:#ffd36e;--q4c:#5ff0d6;--ink:#f7f5f0}\n*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}\nhtml,body{margin:0;padding:0;min-height:100%}\nbody{font-family:\"PingFang SC\",\"Microsoft YaHei\",system-ui,sans-serif;color:#fff;padding-top:18px;padding-bottom:40px;\n background:repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 2px,transparent 2px 14px),\n linear-gradient(165deg,var(--deep) 0%,#12428c 55%,var(--blue) 100%);background-attachment:fixed;overflow-x:hidden}\nbody::before{content:\"\";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5;animation:twinkle 5s ease-in-out infinite alternate;\n background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 99%,transparent),radial-gradient(1.5px 1.5px at 78% 12%,#fff 99%,transparent),\n radial-gradient(1px 1px at 34% 62%,#cfe4ff 99%,transparent),radial-gradient(2px 2px at 88% 74%,#fff 99%,transparent),\n radial-gradient(1px 1px at 56% 34%,#fff 99%,transparent),radial-gradient(2px 2px at 66% 80%,#cfe4ff 99%,transparent)}\n@keyframes twinkle{from{opacity:.25}to{opacity:.7}}\n.wrap{position:relative;z-index:1;max-width:880px;margin:0 auto;padding:0 16px}\n#top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 18px}\n.stones{display:flex;align-items:center;gap:7px;font-weight:700;font-size:17px;text-shadow:0 1px 6px rgba(0,0,0,.4)}\n.gem{width:18px;height:18px;background:linear-gradient(135deg,#7ff0e0,#1a9fd8);clip-path:polygon(50% 0,100% 38%,50% 100%,0 38%);box-shadow:0 0 10px #4fd8e8}\n.top-r{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.92}\n.nick{background:rgba(0,0,0,.22);border-radius:999px;padding:6px 12px}\n.mini{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer}\n.mini:hover:not([disabled]){background:rgba(255,255,255,.24)}\n.mini:active:not([disabled]){transform:scale(.95)}\n.mini[disabled]{opacity:.45;cursor:not-allowed}\nh1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}\n.sub{font-size:12px;opacity:.72;margin:0 0 22px;letter-spacing:3px}\n#home{display:block}\n#poolList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}\n.pool-card{position:relative;border-radius:18px;padding:18px;min-height:230px;cursor:pointer;display:flex;flex-direction:column;\n background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.06));border:1.5px solid rgba(255,255,255,.35);\n box-shadow:0 8px 24px rgba(0,0,0,.22);transition:transform .2s ease,box-shadow .2s ease}\n.pool-card.normal{border-color:rgba(140,195,255,.8);background:linear-gradient(150deg,rgba(26,115,232,.5),rgba(255,255,255,.07) 70%)}\n.pool-card.archive{border-color:rgba(255,201,60,.9);background:linear-gradient(150deg,rgba(255,211,110,.16),rgba(255,255,255,.06) 70%);\n box-shadow:0 0 0 1px rgba(255,224,150,.6),0 8px 26px rgba(255,190,60,.25)}\n.pool-card:hover{transform:translateY(-6px);box-shadow:0 18px 36px rgba(0,0,0,.38),0 0 24px rgba(130,195,255,.4)}\n.pool-card.archive:hover{box-shadow:0 18px 36px rgba(0,0,0,.38),0 0 28px rgba(255,200,90,.55)}\n.pool-card:active{transform:scale(.985)}\n.pool-card.disabled{cursor:not-allowed;filter:grayscale(.85) brightness(.72);opacity:.68}\n.pool-card.disabled:hover{transform:none;box-shadow:0 8px 24px rgba(0,0,0,.22)}\n.corner{position:absolute;top:0;right:16px;background:linear-gradient(90deg,#ffd36e,#ff9d5c);color:#4a2a00;font-size:11px;font-weight:800;padding:3px 10px;border-radius:0 0 8px 8px;letter-spacing:1px}\n.corner.dim{background:linear-gradient(90deg,#b9b9b9,#8f8f8f);color:#333}\n.pool-name{font-size:20px;font-weight:800;letter-spacing:2px}\n.pool-desc{font-size:11px;opacity:.78;margin-top:5px;line-height:1.6;min-height:34px}\n.ups{display:flex;gap:10px;margin:10px 0 6px}\n.up{width:54px;height:54px;border-radius:12px;position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(180,205,240,.55),rgba(80,120,180,.35));\n border:1.5px solid rgba(255,255,255,.45);display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px;font-size:8px;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}\n.up.s4{border-color:#ff8ec4;box-shadow:0 0 12px rgba(255,95,162,.65)}\n.up.s3{border-color:#ffd36e;box-shadow:0 0 9px rgba(255,201,60,.55)}\n.up .badge{position:absolute;top:2px;left:3px;font-size:8px;font-weight:800;background:rgba(0,0,0,.42);border-radius:4px;padding:1px 4px;color:#ffe9a8}\n.remain{font-size:11px;opacity:.88;margin:2px 0 8px}\n.remain b{color:#aef7ec;font-variant-numeric:tabular-nums;letter-spacing:.5px}\n.rates{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}\n.rate{background:rgba(0,0,0,.28);border-radius:8px;padding:5px 9px;font-size:11px}\n.rate b{color:#ffd97a}\n.pool-card .btn{margin-top:auto}\n.ready-tag{align-self:flex-start;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:800;letter-spacing:2px;margin-top:14px}\n.btn{display:block;width:100%;border:none;border-radius:12px;padding:13px;background:#fff;color:var(--blue);font-size:15px;font-weight:800;letter-spacing:2px;\n cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2);transition:transform .15s,box-shadow .15s}\n.btn:hover:not([disabled]){box-shadow:0 6px 20px rgba(255,255,255,.4)}\n.btn:active:not([disabled]){transform:scale(.98)}\n.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}\n.btn.ghost{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35);box-shadow:none}\n.btn.gold{background:linear-gradient(90deg,#ffd36e,#ff9d5c);color:#4a2a00}\n.foot-links{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px;font-size:11px;opacity:.8}\n.foot-links span{border-bottom:1px dashed rgba(255,255,255,.5);padding-bottom:2px;cursor:pointer}\n#gacha{display:none}\n.g-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}\n.back,.pool-chip{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:7px 13px;font-size:12px;cursor:pointer}\n.pool-chip{background:rgba(0,0,0,.28);font-size:13px;font-weight:700;padding:7px 14px}\n.back:hover:not([disabled]),.pool-chip:hover:not([disabled]){background:rgba(255,255,255,.24)}\n.back[disabled],.pool-chip[disabled]{opacity:.45;cursor:not-allowed}\n.banner{height:190px;border-radius:18px;background:rgba(200,210,230,.12);border:1px solid rgba(255,255,255,.28);display:flex;flex-direction:column;\n align-items:center;justify-content:center;gap:10px;margin-bottom:16px;position:relative;overflow:hidden}\n.banner.archive{border-color:rgba(255,201,60,.8);box-shadow:inset 0 0 0 1px rgba(255,224,150,.4)}\n.banner .ph{width:82px;height:82px;border-radius:14px;background:rgba(255,255,255,.12);border:1px dashed rgba(255,255,255,.4);display:flex;align-items:center;justify-content:center;font-size:10px;opacity:.75}\n.banner .bn{font-size:17px;letter-spacing:4px;font-weight:700}\n.banner .bt{font-size:11px;opacity:.72}\n.banner .bups{display:flex;gap:8px;margin-top:2px}\n.banner .bups .up{width:42px;height:42px}\n.info{background:rgba(0,0,0,.22);border-radius:12px;padding:11px 13px;font-size:11px;line-height:1.95;margin-bottom:16px;opacity:.94}\n.info b{color:#ffd97a}\n.btns{display:flex;gap:10px}\n.btns .btn{flex:1}\n.btn small{display:block;font-size:10px;font-weight:500;letter-spacing:0;opacity:.68;margin-top:3px}\n.tip{font-size:11px;opacity:.6;text-align:center;margin-top:14px}\n.modal{position:fixed;inset:0;z-index:60;background:rgba(4,12,30,.78);display:flex;align-items:center;justify-content:center;padding:20px}\n.modal[hidden],#stage[hidden],.layer[hidden],#switch[hidden]{display:none}\n.box{width:100%;max-width:360px;background:#f7f8fc;color:#172a4a;border-radius:18px;padding:20px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)}\n.box h3{margin:0 0 10px;font-size:17px;letter-spacing:2px}\n.box p{font-size:13px;line-height:1.8;margin:0 0 18px;color:#42557a}\n.box .row{display:flex;gap:10px}\n.box .row button{flex:1;border:none;border-radius:10px;padding:11px;font-size:14px;font-weight:700;cursor:pointer}\n.b-ok{background:var(--blue);color:#fff}.b-no{background:#e3e8f2;color:#42557a}\n#stage{position:fixed;inset:0;z-index:70;background:rgba(3,9,24,.97);overflow:hidden}\n.layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}\n#black{font-size:12px;letter-spacing:4px;opacity:.7;animation:fadein .4s}\n@keyframes fadein{from{opacity:0}to{opacity:.7}}\n#board{background:rgba(3,9,24,.9)}\n.board-paper{width:min(90vw,600px);background:var(--ink);border:2px solid #d9bd7a;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.6),inset 0 0 40px rgba(180,150,90,.12);padding:14px 18px;color:#2b2b2b;position:relative}\n.bp-label{font-size:11px;letter-spacing:3px;color:#8a7b5c}\n#signSvg{width:100%;height:130px;touch-action:none;cursor:crosshair;border-bottom:1px dashed rgba(120,100,60,.35);display:block}\n#signPath{fill:none;stroke:#1d2b52;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}\n.bp-foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px;font-size:11px;color:#6b5f49}\n.seal{width:52px;height:52px;border:2px solid rgba(190,60,60,.65);color:rgba(190,60,60,.75);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:9px;text-align:center;line-height:1.4;transform:rotate(-12deg)}\n.bp-tip{font-size:11px;color:#cfe0ff;margin-top:14px;opacity:.85}\n#grid-layer{padding:14px}\n#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;width:min(96vw,620px);perspective:800px}\n.card{aspect-ratio:3/4.2;min-width:0;position:relative;transform-style:preserve-3d;animation:popin .45s backwards}\n@keyframes popin{from{transform:translateY(60px) scale(.8);opacity:0}to{transform:none;opacity:1}}\n.inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .35s}\n.card.flipped .inner{transform:rotateY(180deg)}\n.face{position:absolute;inset:0;border-radius:9px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;display:flex;align-items:center;justify-content:center}\n.back{background:linear-gradient(160deg,#e8edf5,#b9c6da);border:2px solid rgba(255,255,255,.85);box-shadow:0 0 16px rgba(235,242,255,.75),inset 0 0 18px rgba(255,255,255,.6)}\n.back::after{content:\"✦\";font-size:22px;color:rgba(90,110,140,.7)}\n.front{transform:rotateY(180deg);background:#f3f6fc;color:#1b2b48;flex-direction:column;border:2px solid #fff;gap:4px;padding:4px}\n.front .art{flex:1;width:100%;background:rgba(170,185,210,.35);border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#5a6b88;text-align:center;padding:2px}\n.front .nm{font-size:9px;font-weight:800;line-height:1.2;text-align:center}\n.front .st{font-size:8px;letter-spacing:-1px}\n.q2 .back{background:linear-gradient(160deg,#124a9e,#4a9eff);border-color:#a9d0ff;box-shadow:0 0 16px rgba(74,158,255,.85);animation:breatheBlue 1.6s infinite alternate}\n.q3 .back{background:linear-gradient(160deg,#4a2b8f,#a970ff);border-color:#d3b0ff;box-shadow:0 0 18px rgba(169,112,255,.9)}\n.q3 .back::before{content:\"\";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 12%,rgba(255,255,255,.55) 15%,transparent 18% 40%,rgba(255,255,255,.4) 43%,transparent 46% 70%,rgba(255,255,255,.5) 73%,transparent 76%);animation:spin 3s linear infinite}\n.q4 .back{border-color:#fff;background:linear-gradient(120deg,var(--q4a),var(--q4b),var(--q4c),var(--q4a));background-size:300% 300%;animation:rainbow 3s ease infinite,float 1.8s ease-in-out infinite alternate;box-shadow:0 0 26px rgba(255,120,190,.95)}\n@keyframes spin{to{transform:rotate(360deg)}}\n@keyframes breathe{to{box-shadow:0 0 26px rgba(169,112,255,1)}}\n@keyframes breatheBlue{to{box-shadow:0 0 26px rgba(74,158,255,1)}}\n@keyframes rainbow{0%{background-position:0 50%}50%{background-position:100% 50%}100%{background-position:0 50%}}\n@keyframes float{to{transform:translateY(-6px)}}\n@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}\nbody.shake .wrap,body.shake #grid{animation:shake .3s}\n#flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 50%,rgba(255,255,255,.95) 0%,rgba(255,150,210,.55) 28%,transparent 65%),linear-gradient(90deg,transparent 42%,rgba(255,211,110,.5) 50%,transparent 58%);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}\n#flash.on{animation:flashin 1.6s ease forwards}\n@keyframes flashin{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}\n#flash .big{font-size:clamp(40px,12vw,86px);font-weight:900;background:linear-gradient(90deg,#ff5fa2,#ffd36e,#5ff0d6);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(255,255,255,.8))}\n#flash .cap{font-size:13px;letter-spacing:6px;color:#fff;text-shadow:0 0 12px #ff8ac4}\n/* 彩卡专场演出（蔚蓝档案风格） */\n#starShow{background:radial-gradient(ellipse at 50% 38%,rgba(255,255,255,.16),transparent 62%),linear-gradient(135deg,#3a1c71,#d76d77 42%,#ffaf7b 66%,#6a11cb);background-size:100% 100%;overflow:hidden;cursor:pointer}\n#starShow::before{content:\"\";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 8%,rgba(255,255,255,.20) 10%,transparent 12% 25%,rgba(255,255,255,.14) 27%,transparent 29% 50%,rgba(255,255,255,.20) 52%,transparent 54% 75%,rgba(255,255,255,.14) 77%,transparent 79%);animation:spin 9s linear infinite}\n.ss-inner{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:20px;animation:ssIn .5s cubic-bezier(.2,.8,.2,1)}\n@keyframes ssIn{from{opacity:0;transform:translateY(30px) scale(.86)}to{opacity:1;transform:none}}\n.ss-label{font-size:12px;letter-spacing:8px;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.95);padding-left:8px}\n.ss-card{width:min(58vw,250px);aspect-ratio:3/4.2;border-radius:16px;background:linear-gradient(160deg,#fff,#ffe9f4);border:3px solid #fff;box-shadow:0 0 0 3px rgba(255,120,190,.7),0 0 40px rgba(255,200,220,.85);overflow:hidden;display:flex;flex-direction:column}\n.ss-art{flex:1;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(255,120,190,.22),rgba(110,80,255,.22));font-size:clamp(18px,5.5vw,34px);font-weight:900;color:#b23a72;text-shadow:0 2px 0 #fff;padding:12px;text-align:center;line-height:1.3}\n.ss-foot{background:linear-gradient(90deg,#fff2f8,#ffe3ef);padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:3px}\n.ss-foot .n{font-size:15px;font-weight:800;color:#7a2b54}\n.ss-foot .s{font-size:13px;color:#d48a00;letter-spacing:-1px}\n.ss-up{display:none;font-size:10px;font-weight:800;color:#fff;background:#ff5fa2;border-radius:999px;padding:2px 9px;margin-top:2px}\n.ss-count{font-size:13px;letter-spacing:2px;color:#fff;text-shadow:0 0 12px #ff8ac4}\n.ss-tip{font-size:11px;letter-spacing:2px;color:rgba(255,255,255,.8);margin-top:4px;animation:twinkle 1s infinite alternate}\n#finish{background:rgba(3,9,24,.88);padding:20px}\n.sum{width:min(92vw,520px);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:18px;text-align:center;font-size:12px;line-height:2}\n.sum h3{margin:0 0 8px;font-size:18px;letter-spacing:3px}\n.sum .row{display:flex;gap:8px;margin-top:14px}\n#switch{position:fixed;inset:0;z-index:65;background:rgba(4,12,30,.8);display:flex;align-items:center;justify-content:center;padding:20px}\n#bag{position:fixed;inset:0;z-index:66;background:rgba(4,12,30,.9);display:flex;align-items:center;justify-content:center;padding:16px}\n#bag[hidden]{display:none}\n.bag-box{width:100%;max-width:560px;max-height:86vh;background:#f7f8fc;color:#172a4a;border-radius:16px;padding:16px;display:flex;flex-direction:column}\n.bag-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}\n.bag-head h3{margin:0;font-size:16px;letter-spacing:2px}\n.bag-stats{font-size:11px;color:#5b6b88;margin-bottom:10px}\n.bag-list{overflow:auto;flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n.bag-item{border:1px solid #dbe3f0;border-radius:10px;padding:8px 10px;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:6px}\n.bag-item .n{font-size:12px;font-weight:700;line-height:1.3}\n.bag-item .m{font-size:10px;color:#7a89a5;margin-top:2px}\n.bag-item .star{letter-spacing:-1px}\n.bag-item .del{border:none;background:#fde8e8;color:#b02020;border-radius:8px;padding:5px 8px;font-size:11px;cursor:pointer;white-space:nowrap}\n.bag-foot{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}\n.bag-foot button{flex:1;border:none;border-radius:9px;padding:9px;font-size:12px;font-weight:700;cursor:pointer}\n.bag-foot .b-ok{background:#1a73e8;color:#fff}\n.bag-foot .b-no{background:#e3e8f2;color:#42557a}\n#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:95;background:rgba(10,30,70,.95);border:1px solid #7ff0e0;border-radius:999px;padding:9px 18px;font-size:13px;font-weight:700;color:#aef7ec;opacity:0;transition:opacity .25s;white-space:nowrap}\n#toast.on{opacity:1}\n#errbar{display:none;background:rgba(150,20,30,.9);color:#fff;font-size:12px;padding:8px 14px;text-align:center;position:fixed;left:0;right:0;top:0;z-index:99}\n@media (max-width:680px){.wrap{padding:0 12px}h1.title{font-size:28px;letter-spacing:6px}#poolList{grid-template-columns:1fr;gap:12px}.pool-card{min-height:160px;padding:15px}.up{width:48px;height:48px}.nick{display:none}.btns{flex-direction:column}#grid{gap:5px;width:96vw}}\n</style>\n</head>\n<body>\n<div id=\"errbar\"></div>\n<div class=\"wrap\">\n  <div id=\"top\">\n    <div class=\"stones\"><i class=\"gem\"></i><span id=\"stoneNum\">…</span></div>\n    <div class=\"top-r\"><span class=\"nick\" id=\"nick\">…</span><button class=\"mini\" id=\"signBtn\" onclick=\"signin()\">每日签到 +24000</button></div>\n  </div>\n\n  <div id=\"home\">\n    <h1 class=\"title\">招募</h1>\n    <p class=\"sub\">选择你的招募方式</p>\n    <div id=\"poolList\"><p style=\"opacity:.7;font-size:13px\">正在获取当期卡池…</p></div>\n    <div class=\"foot-links\"><span onclick=\"openBag()\">我的背包</span><span onclick=\"toast('概率详情由服务端下发')\">概率详情</span><span id=\"sparkTxt\">招募点数 0 / 200</span></div>\n  </div>\n\n  <div id=\"gacha\">\n    <div class=\"g-head\">\n      <button class=\"back\" id=\"backBtn\" onclick=\"goHome()\">← 返回招募选择</button>\n      <button class=\"pool-chip\" id=\"chip\" onclick=\"openSwitch()\">卡池 ▾</button>\n    </div>\n    <div class=\"banner\" id=\"banner\">\n      <div class=\"ph\">立绘占位框</div>\n      <div class=\"bn\" id=\"bannerName\">招募</div>\n      <div class=\"bt\" id=\"bannerTime\">当期卡池</div>\n      <div class=\"bups\" id=\"bannerUps\"></div>\n    </div>\n    <div class=\"info\" id=\"infoBox\"></div>\n    <div class=\"btns\">\n      <button class=\"btn\" id=\"b1\" onclick=\"ask(1)\">1回招募<small>120 stones</small></button>\n      <button class=\"btn\" id=\"b10\" onclick=\"ask(10)\">10回招募<small>1200 stones</small></button>\n    </div>\n    <p class=\"tip\">十连保底：至少九白一蓝（必出 ≥1 张 2★）　·　概率与扣费均由服务端计算</p>\n  </div>\n</div>\n\n<div class=\"modal\" id=\"confirm\" hidden>\n  <div class=\"box\">\n    <h3>招募确认</h3>\n    <p id=\"confirmTxt\"></p>\n    <div class=\"row\"><button class=\"b-no\" onclick=\"closeConfirm()\">取消</button><button class=\"b-ok\" onclick=\"doDraw()\">确定</button></div>\n  </div>\n</div>\n\n<div id=\"switch\" hidden>\n  <div class=\"box\">\n    <h3>切换卡池</h3>\n    <p>仅显示当前开启中的卡池（最多 2 个）</p>\n    <div id=\"switchList\" style=\"display:flex;flex-direction:column;gap:8px;margin-bottom:14px\"></div>\n    <button class=\"b-no\" style=\"width:100%;border:none;border-radius:10px;padding:10px;cursor:pointer\" onclick=\"closeSwitch()\">关闭</button>\n  </div>\n</div>\n\n<div id=\"bag\" hidden>\n  <div class=\"bag-box\">\n    <div class=\"bag-head\"><h3>我的背包</h3><button class=\"mini\" onclick=\"closeBag()\">关闭 ✕</button></div>\n    <div class=\"bag-stats\" id=\"bagStats\">加载中…</div>\n    <div class=\"bag-list\" id=\"bagList\"></div>\n    <div class=\"bag-foot\">\n      <button class=\"b-ok\" onclick=\"exportBag('txt')\">导出 TXT</button>\n      <button class=\"b-ok\" onclick=\"exportBag('json')\">导出 JSON</button>\n      <button class=\"b-no\" onclick=\"refreshBag()\">刷新</button>\n    </div>\n  </div>\n</div>\n\n<div id=\"stage\" hidden>\n  <div class=\"layer\" id=\"black\" hidden>正在连接……</div>\n  <div class=\"layer\" id=\"board\" hidden>\n    <div class=\"board-paper\">\n      <div class=\"bp-label\">招 募 记 录</div>\n      <svg id=\"signSvg\" viewBox=\"0 0 600 130\" preserveAspectRatio=\"none\"><path id=\"signPath\" d=\"\"></path></svg>\n      <div class=\"bp-foot\"><div id=\"signFoot\" style=\"opacity:0\">签署：<span id=\"signWho\">玩家</span>　<span id=\"signDate\"></span></div><div class=\"seal\">学园都市<br>招募局</div></div>\n    </div>\n    <div class=\"bp-tip\">按住白板拖动签字 · 签完自动进入招募　｜　<button class=\"mini\" onclick=\"skipSign()\">跳过签名</button></div>\n  </div>\n  <div class=\"layer\" id=\"grid-layer\" hidden><div id=\"grid\"></div></div>\n  <div id=\"flash\"><div class=\"big\" id=\"flashName\">★4</div><div class=\"cap\">新品登场</div></div>\n  <div class=\"layer\" id=\"starShow\" hidden>\n    <div class=\"ss-inner\">\n      <div class=\"ss-label\">彩 卡 登 场</div>\n      <div class=\"ss-card\">\n        <div class=\"ss-art\" id=\"ssArt\"></div>\n        <div class=\"ss-foot\"><div class=\"n\" id=\"ssName\"></div><div class=\"s\" id=\"ssStars\">★★★★</div><div class=\"ss-up\" id=\"ssUp\">UP</div></div>\n      </div>\n      <div class=\"ss-count\" id=\"ssCount\"></div>\n      <div class=\"ss-tip\">点击任意处继续 ▸</div>\n    </div>\n  </div>\n  <div class=\"layer\" id=\"finish\" hidden>\n    <div class=\"sum\">\n      <h3>招募结果</h3>\n      <div id=\"sumTxt\"></div>\n      <div class=\"row\"><button class=\"btn ghost\" onclick=\"closeStage()\">关闭</button><button class=\"btn\" onclick=\"closeStage();ask(10)\">再次招募</button></div>\n    </div>\n  </div>\n</div>\n<div id=\"toast\"></div>\n\n<script>\nconst $ = s => document.querySelector(s);\nconst esc = s => String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst STARS = {1:'★',2:'★★',3:'★★★',4:'★★★★'};\nlet pools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null;\n\nfunction toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1900); }\nfunction showErr(msg){ const e=$('#errbar'); e.textContent='⚠ '+msg; e.style.display='block'; }\nasync function api(path, opts={}){\n  const res = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts));\n  const data = await res.json().catch(()=>({}));\n  if(!res.ok) throw new Error(data.error || ('请求失败 '+res.status));\n  return data;\n}\nfunction todayStr(){ const d=new Date(Date.now()+8*3600000); return d.toISOString().slice(0,10); }\n\n/* ---- 我的背包 ---- */\nlet bagItems=[];\nasync function openBag(){ $('#bag').hidden=false; await refreshBag(); }\nfunction closeBag(){ $('#bag').hidden=true; }\nasync function refreshBag(){\n  try{\n    const d=await api('/api/inventory');\n    bagItems=d.items||[];\n    const b=d.byStar||{};\n    $('#bagStats').textContent=`共 ${d.count} 张　★4×${b[4]||0} ★3×${b[3]||0} ★2×${b[2]||0} ★1×${b[1]||0}`;\n    $('#bagList').innerHTML=bagItems.map(r=>\n      `<div class=\"bag-item\"><div><div class=\"n\">${esc(r.name)}${r.is_up?' <span style=\"color:#c2185b\">UP</span>':''}</div>`+\n      `<div class=\"m\"><span class=\"star\" style=\"color:${['','#8a97ad','#4a9eff','#a970ff','#c2185b'][r.star]}\">${STARS[r.star]}</span> · ${esc(r.pool_name||r.pool_id)}</div></div>`+\n      `<button class=\"del\" onclick=\"delBagItem(${r.id})\">删除</button></div>`\n    ).join('')||'<div style=\"grid-column:1/-1;text-align:center;color:#7a89a5;padding:30px 0\">背包还是空的，去抽卡吧</div>';\n  }catch(e){ toast(e.message); }\n}\nasync function delBagItem(id){\n  if(!confirm('确定删除这张角色卡？删除后不可恢复。')) return;\n  try{ await api('/api/inventory/'+id,{method:'DELETE',body:'{}'}); toast('已删除'); await refreshBag(); }\n  catch(e){ toast(e.message); }\n}\nfunction exportBag(fmt){\n  const a=document.createElement('a');\n  a.href='/api/inventory/export?format='+fmt;\n  a.download='';\n  document.body.appendChild(a); a.click(); a.remove();\n  toast('已导出 '+fmt.toUpperCase());\n}\nfunction remainText(endAt){\n  let ms=endAt-Date.now(); if(ms<=0) return '已结束';\n  const d=Math.floor(ms/86400000); ms%=86400000;\n  const h=Math.floor(ms/3600000); ms%=3600000;\n  const m=Math.floor(ms/60000), s=Math.floor(ms%60000/1000);\n  return `剩余 ${d}天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;\n}\n\nfunction renderTop(){\n  if(!me) return;\n  $('#stoneNum').textContent = me.stones.toLocaleString();\n  $('#nick').textContent = me.nickname;\n  $('#sparkTxt').textContent = '招募点数 '+me.spark+' / 200'+(me.totalPulls>=200?'（可兑换）':'');\n  const done = me.signDate === todayStr();\n  $('#signBtn').disabled = done;\n  $('#signBtn').textContent = done ? '今日已签到' : '每日签到 +24000';\n}\nasync function signin(){\n  try{\n    const d = await api('/api/auth/signin',{method:'POST',body:'{}'});\n    me = d.profile; renderTop();\n    toast(d.ok ? '+'+d.bonus+' stones' : d.message);\n  }catch(e){ toast(e.message); }\n}\n\nfunction upsHtml(p){\n  return (p.ups||[]).slice(0,2).map(u=>`<div class=\"up s${u.star}\"><span class=\"badge\">${u.star}★UP</span>${u.name}</div>`).join('');\n}\nfunction activeCard(p){\n  const archive = p.type==='archive';\n  return `<div class=\"pool-card ${archive?'archive':'normal'}\" onclick=\"enter('${p.id}')\">\n    ${archive?'<div class=\"corner\">档案</div>':''}\n    <div class=\"pool-name\">${p.name}</div>\n    <div class=\"pool-desc\">${p.note}</div>\n    <div class=\"ups\">${upsHtml(p)}</div>\n    <div class=\"remain\">⏳ <b data-end=\"${p.endAt}\">${remainText(p.endAt)}</b></div>\n    <div class=\"rates\"><div class=\"rate\">4★ <b>${p.rates.r4}</b></div><div class=\"rate\">3★ <b>${p.rates.r3}</b></div></div>\n    <button class=\"btn ${archive?'gold':''}\" onclick=\"event.stopPropagation();enter('${p.id}')\">进入招募</button></div>`;\n}\nfunction readyCard(type){\n  const archive=type==='archive', name=archive?'档案招募':'普通招募';\n  return `<div class=\"pool-card ${archive?'archive':'normal'} disabled\">\n    ${archive?'<div class=\"corner dim\">档案</div>':''}\n    <div class=\"pool-name\">${name}</div><div class=\"pool-desc\">当前无开启中的当期卡池，请稍后再来查看。</div>\n    <div class=\"ups\"></div><div class=\"remain\">— 暂无当期卡池 —</div><div class=\"rates\"></div>\n    <div class=\"ready-tag\">招募准备中</div><button class=\"btn\" disabled>进入招募</button></div>`;\n}\nfunction renderHome(){\n  $('#poolList').innerHTML = ['normal','archive'].map(t=>{\n    const p = pools.find(x=>x.type===t); return p ? activeCard(p) : readyCard(t);\n  }).join('');\n  startCountdown();\n}\nfunction startCountdown(){ clearInterval(cdTimer); cdTimer=setInterval(()=>{\n  document.querySelectorAll('[data-end]').forEach(el=>el.textContent=remainText(Number(el.dataset.end)));\n},1000); }\n\nfunction enter(id){\n  const p=pools.find(x=>x.id===id);\n  if(!p){ toast('该卡池当前未开放'); return; }\n  cur=p; $('#home').style.display='none'; $('#gacha').style.display='block'; renderGacha(); window.scrollTo(0,0);\n}\nfunction goHome(){\n  if(busy){ toast('演出进行中，暂不可返回'); return; }\n  $('#gacha').style.display='none'; $('#home').style.display='block'; renderHome(); window.scrollTo(0,0);\n}\nfunction renderGacha(){\n  if(!cur||!me) return;\n  $('#chip').textContent = cur.name+' ▾';\n  $('#bannerName').textContent = cur.name;\n  $('#bannerTime').textContent = '当期卡池 · '+remainText(cur.endAt);\n  $('#banner').classList.toggle('archive', cur.type==='archive');\n  $('#bannerUps').innerHTML = upsHtml(cur);\n  const pit = me.pity[cur.id] || 0;\n  $('#infoBox').innerHTML =\n    `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b><br>`+\n    `第 100 抽必出彩，其中 ${cur.upRate} 升为 4★　｜　200 抽天井　｜　十连保底：至少九白一蓝<br>`+\n    `本池距彩保底：<b>${100-pit}</b> 抽　｜　单抽 120 / 十连 1200 stones`;\n}\nfunction openSwitch(){\n  if(busy){ toast('演出进行中，暂不可切换'); return; }\n  $('#switchList').innerHTML = pools.slice(0,2).map(p=>\n    `<button class=\"${p.id===cur.id?'b-ok':'b-no'}\" style=\"border:none;border-radius:10px;padding:11px;cursor:pointer;font-size:13px\" onclick=\"pick('${p.id}')\">${p.name}　4★ ${p.rates.r4} / 3★ ${p.rates.r3}</button>`\n  ).join('') || '<p style=\"font-size:12px\">暂无可切换的当期卡池</p>';\n  $('#switch').hidden=false;\n}\nfunction pick(id){ cur=pools.find(p=>p.id===id)||cur; closeSwitch(); renderGacha(); toast('已切换至 '+cur.name+'（pity 独立继承）'); }\nfunction closeSwitch(){ $('#switch').hidden=true; }\nfunction ask(n){\n  if(busy) return;\n  const cost = n===10?1200:120;\n  if(me.stones < cost){ toast('stones 不足，请先签到'); return; }\n  pending=n; $('#confirmTxt').textContent=`将消耗 ${cost} stones 进行 ${n} 回招募，是否继续？`; $('#confirm').hidden=false;\n}\nfunction closeConfirm(){ $('#confirm').hidden=true; }\nfunction setBusy(v){\n  busy=v; $('#b1').disabled=v; $('#b10').disabled=v; $('#chip').disabled=v; $('#backBtn').disabled=v;\n}\nasync function doDraw(){\n  closeConfirm();\n  if(busy) return;\n  setBusy(true);\n  try{\n    const d = await api('/api/gacha/draw',{method:'POST',body:JSON.stringify({poolId:cur.id,count:pending})});\n    me = d.profile; renderTop();\n    $('#signWho').textContent = me.nickname;\n    await play(d.results, d.cost, d);\n  }catch(e){ toast(e.message); }\n  finally{ setBusy(false); renderGacha(); }\n}\n\nfunction show(id){ $('#'+id).hidden=false; }\nfunction hide(id){ $('#'+id).hidden=true; }\nasync function play(result, cost, d){\n  $('#stage').hidden=false;\n  show('black'); await sleep(400); hide('black');\n  await signPhase(); await backPhase(result); await flipPhase(result);\n  $('#flash').classList.remove('on');\n  $('#sumTxt').innerHTML =\n    `本次获得 ${result.length} 张卡　`+[1,2,3,4].map(s=>`${s}★×${result.filter(r=>r.star===s).length}`).join('　')+\n    `<br>卡池：${d.poolName}　｜　消耗 ${cost} stones　｜　余额 ${d.stones.toLocaleString()}`+\n    `<br>本池距彩保底：${100-(d.pity||0)} 抽`+\n    (me.spark===0 && me.totalPulls>0 ? '<br><b style=\"color:#ffd97a\">招募点数已满，可兑换</b>':'');\n  show('finish');\n}\nfunction closeStage(){ $('#stage').hidden=true; hide('finish'); hide('grid-layer'); hide('starShow'); $('#grid').innerHTML=''; $('#flash').classList.remove('on'); window._skipStar=null; }\nlet starResolve=null, starQueue=[], starIdx=0;\nfunction skipStar(){ if(window._skipStar) window._skipStar(); else if(starResolve) starResolve(); }\nfunction showStarCard(r, idx, total){\n  return new Promise(resolve=>{\n    starResolve=resolve;\n    $('#ssArt').textContent = r.name;\n    $('#ssName').textContent = r.name;\n    $('#ssStars').textContent = STARS[r.star] + (r.isUp?' UP':'');\n    $('#ssUp').style.display = r.isUp?'block':'none';\n    $('#ssCount').textContent = `彩卡 ${idx} / ${total}`;\n    show('starShow');\n    const inner=$('#starShow .ss-inner'); inner.style.animation='none'; void inner.offsetWidth; inner.style.animation='';\n    const done=()=>{ if(window._starDone)return; window._starDone=true; hide('starShow'); starResolve=null; window._skipStar=null; resolve(); };\n    window._skipStar=done;\n    el.onclick=done;\n    window._starDone=false;\n  });\n}\nlet signResolve=null;\nfunction skipSign(){ if(window._skipFinish) window._skipFinish(); else if(signResolve) signResolve(); }\nfunction signPhase(){\n  return new Promise(resolve=>{\n    signResolve=resolve;\n    const svg=$('#signSvg'), path=$('#signPath');\n    let pts=[], drawing=false, done=false;\n    path.setAttribute('d',''); $('#signFoot').style.opacity=0; $('#signDate').textContent=todayStr(); show('board');\n    const pos=e=>{const r=svg.getBoundingClientRect();return [(e.clientX-r.left)/r.width*600,(e.clientY-r.top)/r.height*130];};\n    const draw=()=>path.setAttribute('d',pts.length?'M '+pts.map(p=>p.join(' ')).join(' L '):'');\n    function finish(){ if(done)return; done=true; $('#signFoot').style.transition='opacity .3s'; $('#signFoot').style.opacity=1;\n      setTimeout(()=>{hide('board');signResolve=null;resolve();},600); }\n    svg.onpointerdown=e=>{drawing=true;pts=[pos(e)];draw();try{svg.setPointerCapture(e.pointerId)}catch(_){}};\n    svg.onpointermove=e=>{if(!drawing)return;pts.push(pos(e));draw();};\n    svg.onpointerup=()=>{if(!drawing)return;drawing=false;if(pts.length>3)finish();};\n    svg.onpointercancel=()=>{drawing=false;};\n    window._skipFinish=finish;\n  });\n}\nasync function backPhase(result){\n  const g=$('#grid'); g.innerHTML='';\n  result.forEach((r,i)=>{\n    const d=document.createElement('div'); d.className='card q'+r.star; d.style.animationDelay=(i*0.07)+'s';\n    d.innerHTML=`<div class=\"inner\"><div class=\"face back\"></div><div class=\"face front\"><div class=\"art\">立绘占位<br>${r.name}</div><div class=\"nm\">${r.name}</div><div class=\"st\" style=\"color:${['','#8a97ad','#4a9eff','#a970ff','#ff5fa2'][r.star]}\">${STARS[r.star]}${r.isUp?' UP':''}</div></div></div>`;\n    g.appendChild(d);\n  });\n  show('grid-layer');\n  if(result.some(r=>r.star===4)){ $('#flash').classList.add('on'); await sleep(300); $('#flash').classList.remove('on'); }\n  await sleep(900);\n}\nasync function flipPhase(result){\n  const cards=[...document.querySelectorAll('#grid .card')];\n  // 按抽卡顺序逐张揭晓（第 1 张 → 第 10 张），不再按稀有度从低到高排序\n  const order=result.map((r,i)=>i);\n  const goldCards=result.map((r,i)=>({r,i})).filter(x=>x.r.star===4);\n  let starNo=0;\n  for(const i of order){\n    const card=cards[i], r=result[i]; card.classList.add('flipped');\n    if(r.star===3){ document.body.classList.add('shake'); setTimeout(()=>document.body.classList.remove('shake'),300); }\n    if(r.star===4){\n      $('#flashName').textContent='★4'; $('#flash').classList.add('on'); await sleep(1150); $('#flash').classList.remove('on');\n      starNo++;\n      await showStarCard(r, starNo, goldCards.length); // 彩卡专场：展示这张卡是什么\n    } else await sleep(480);\n  }\n  await sleep(300);\n}\n\n(async function init(){\n  try{\n    const [profile, data] = await Promise.all([api('/api/me'), api('/api/public/pools')]);\n    me=profile; pools=data.pools; renderTop(); renderHome();\n    if(me.signDate!==todayStr()) setTimeout(()=>toast('每日签到已就绪，点右上角领取 24000 stones'),500);\n  }catch(e){ showErr('初始化失败：'+e.message); }\n})();\n</script>\n</body>\n</html>\n";
 
 
-const HTML_ADMIN = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>招募管理端 · Cloudflare Workers + D1</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f2f5fb;color:#1b2b48;font-size:14px}
-header{background:#0d2b52;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
-header b{letter-spacing:2px}
-main{max-width:1080px;margin:22px auto;padding:0 16px}
-.card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 4px 18px rgba(20,40,80,.08)}
-h2{font-size:16px;margin:0 0 14px}
-label{display:block;font-size:12px;color:#5b6b88;margin-bottom:4px}
-input,select,textarea{width:100%;border:1px solid #ccd6e8;border-radius:8px;padding:8px 10px;font-size:13px;background:#fff;color:#1b2b48}
-textarea{min-height:56px;resize:vertical}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
-button{border:none;border-radius:8px;padding:9px 14px;cursor:pointer;font-size:13px;font-weight:700}
-.primary{background:#1a73e8;color:#fff}.danger{background:#e95353;color:#fff}.ghost{background:#e8edf6;color:#42557a}
-button:hover{filter:brightness(.95)}
-.bar{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
-.err{background:#ffe8e8;color:#a02020;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px}
-.ok{background:#e5f7ee;color:#1c7a45;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e6ebf4}
-th{color:#5b6b88;font-weight:600}
-#login{max-width:380px;margin:80px auto}
-.pool-item{border:1px solid #e2e8f3;border-radius:10px;padding:14px;margin-bottom:14px;background:#fbfcff}
-.pool-item.off{opacity:.6}
-.tag{font-size:11px;background:#e8f0ff;color:#1a73e8;border-radius:999px;padding:2px 8px;margin-left:8px}
-.tag.gold{background:#fff3d6;color:#9a6a00}
-@media(max-width:700px){.grid,.grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.g2{grid-template-columns:1fr}}
-</style>
-</head>
-<body>
-<header><b>招募管理端</b><span id="who"></span></header>
-
-<div id="login" class="card">
-  <h2 id="authTitle">管理员登录</h2>
-  <div id="loginErr" class="err" style="display:none"></div>
-  <label>用户名</label><input id="lgUser" autocomplete="username">
-  <label style="margin-top:10px">密码</label><input id="lgPass" type="password" autocomplete="current-password">
-  <div id="regRow" style="display:none">
-    <label style="margin-top:10px">确认密码</label><input id="lgPass2" type="password" autocomplete="new-password">
-  </div>
-  <div class="bar"><button class="primary" id="authBtn" onclick="submitAuth()">登录</button></div>
-  <p id="authHint" style="font-size:12px;color:#8a97ad;margin-top:14px"></p>
-</div>
-
-<main id="main" style="display:none">
-  <div id="msg"></div>
-
-  <section class="card">
-    <h2>卡池配置 <span style="font-size:12px;font-weight:400;color:#8a97ad">只有 enabled=1 且在时间窗内的池才会出现在玩家端</span></h2>
-    <div id="pools"></div>
-    <div class="bar">
-      <button class="ghost" onclick="addPool()">＋ 新增卡池</button>
-      <button class="ghost" onclick="loadPools()">刷新列表</button>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>最近抽卡流水</h2>
-    <div class="bar"><button class="ghost" onclick="loadDraws()">刷新</button></div>
-    <table><thead><tr><th>ID</th><th>玩家</th><th>卡池</th><th>星级</th><th>角色</th><th>UP</th><th>时间</th></tr></thead><tbody id="draws"></tbody></table>
-  </section>
-
-  <section class="card">
-    <h2>修改管理员密码</h2>
-    <div class="grid g3">
-      <div><label>原密码</label><input id="oldPw" type="password"></div>
-      <div><label>新密码（至少 8 位）</label><input id="newPw" type="password"></div>
-      <div style="display:flex;align-items:flex-end"><button class="primary" onclick="changePw()">修改密码</button></div>
-    </div>
-  </section>
-
-  <section class="card" style="border:1px solid #f3c5c5">
-    <h2 style="color:#a02020">注销管理员账户</h2>
-    <p style="font-size:12px;color:#8a6a6a;margin:0 0 10px">删除后本系统将回到"未注册"状态，需重新注册管理员才能再次进入后台。此操作不可撤销。</p>
-    <div class="grid g2">
-      <div><label>输入当前密码以确认</label><input id="delPass" type="password"></div>
-      <div style="display:flex;align-items:flex-end"><button class="danger" onclick="deleteAccount()">永久注销账户</button></div>
-    </div>
-  </section>
-
-  <div class="bar"><button class="danger" onclick="logout()">退出登录</button></div>
-</main>
-
-<script>
-const $=s=>document.querySelector(s);
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function msg(text,ok=false){const e=$('#msg');e.innerHTML=\`<div class="\${ok?'ok':'err'}">\${esc(text)}</div>\`;setTimeout(()=>e.innerHTML='',3000);}
-async function api(path,opts={}){
-  const res=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts));
-  const d=await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(d.error||('请求失败 '+res.status));
-  return d;
-}
-function toLocalInput(ms){
-  const d=new Date(ms+8*3600000);
-  return d.toISOString().slice(0,16);
-}
-function fromLocalInput(v){ return new Date(v+':00+08:00').getTime(); }
-
-let authMode='login'; // login | register
-function setAuthMode(mode){
-  authMode=mode;
-  const reg=mode==='register';
-  $('#authTitle').textContent=reg?'注册管理员':'管理员登录';
-  $('#authBtn').textContent=reg?'注册并进入':'登录';
-  $('#regRow').style.display=reg?'block':'none';
-  $('#authHint').textContent=reg?'本系统仅允许一个管理员账户，首次使用请注册。':'';
-}
-async function submitAuth(){
-  $('#loginErr').style.display='none';
-  const username=$('#lgUser').value.trim(), password=$('#lgPass').value;
-  if(authMode==='register'){
-    if($('#lgPass2').value!==password){ return showAuthErr('两次输入的密码不一致'); }
-    if(password.length<8){ return showAuthErr('密码至少 8 位'); }
-    try{
-      const d=await api('/api/admin/register',{method:'POST',body:JSON.stringify({username,password})});
-      enterMain(d.username);
-    }catch(e){ showAuthErr(e.message); }
-  }else{
-    try{
-      const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username,password})});
-      enterMain(d.username);
-    }catch(e){ showAuthErr(e.message); }
-  }
-}
-function showAuthErr(m){ const e=$('#loginErr'); e.style.display='block'; e.textContent=m; }
-function enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadPools(),loadDraws()]); }
-async function deleteAccount(){
-  const pw=$('#delPass').value;
-  if(!pw) return msg('请输入当前密码');
-  if(!confirm('确定要永久注销管理员账户吗？此操作不可撤销，注销后需重新注册。')) return;
-  try{
-    await api('/api/admin/account',{method:'DELETE',body:JSON.stringify({password:pw})});
-    alert('管理员账户已注销，即将返回注册页');
-    location.reload();
-  }catch(e){ msg(e.message); }
-}
-async function logout(){ await api('/api/admin/logout',{method:'POST',body:'{}'}); location.reload(); }
-
-async function loadPools(){
-  const d=await api('/api/admin/pools');
-  $('#pools').innerHTML=d.pools.map((p,i)=>{
-    const typeTag=p.type==='archive'?'<span class="tag gold">档案</span>':'<span class="tag">普通</span>';
-    return \`<div class="pool-item \${p.enabled?'':'off'}" id="pi\${i}">
-      <h3 style="margin:0 0 12px;font-size:14px">\${esc(p.id)} \${typeTag}</h3>
-      <div class="grid">
-        <div><label>ID（唯一）</label><input id="f\${i}_id" value="\${esc(p.id)}"></div>
-        <div><label>名称</label><input id="f\${i}_name" value="\${esc(p.name)}"></div>
-        <div><label>类型</label><select id="f\${i}_type"><option value="normal" \${p.type==='normal'?'selected':''}>普通招募</option><option value="archive" \${p.type==='archive'?'selected':''}>档案招募</option></select></div>
-        <div><label>启用</label><select id="f\${i}_enabled"><option value="1" \${p.enabled?'selected':''}>开启</option><option value="0" \${!p.enabled?'selected':''}>关闭</option></select></div>
-      </div>
-      <div class="grid g2" style="margin-top:10px">
-        <div><label>开始时间（GMT+8）</label><input id="f\${i}_start" type="datetime-local" value="\${toLocalInput(p.startAt)}"></div>
-        <div><label>结束时间（GMT+8）</label><input id="f\${i}_end" type="datetime-local" value="\${toLocalInput(p.endAt)}"></div>
-      </div>
-      <div class="grid" style="margin-top:10px">
-        <div><label>4★ 概率</label><input id="f\${i}_r4" value="\${esc(p.r4)}"></div>
-        <div><label>3★ 概率</label><input id="f\${i}_r3" value="\${esc(p.r3)}"></div>
-        <div><label>2★ 概率</label><input id="f\${i}_r2" value="\${esc(p.r2)}"></div>
-        <div><label>彩升4★</label><input id="f\${i}_upRate" value="\${esc(p.upRate)}"></div>
-      </div>
-      <div class="grid g2" style="margin-top:10px">
-        <div><label>UP 角色（JSON 数组，最多2个）</label><input id="f\${i}_ups" value="\${esc(JSON.stringify(p.ups))}"></div>
-        <div><label>说明</label><input id="f\${i}_note" value="\${esc(p.note)}"></div>
-      </div>
-      <div class="bar">
-        <button class="primary" onclick="savePool(\${i})">保存</button>
-        <button class="ghost" onclick="togglePool('\${esc(p.id)}')">\${p.enabled?'停用':'启用'}</button>
-      </div>
-    </div>\`;
-  }).join('');
-}
-function collect(i){
-  return {
-    id:$('#f'+i+'_id').value.trim(), name:$('#f'+i+'_name').value.trim(), type:$('#f'+i+'_type').value,
-    enabled:$('#f'+i+'_enabled').value==='1', startAt:fromLocalInput($('#f'+i+'_start').value),
-    endAt:fromLocalInput($('#f'+i+'_end').value), r4:$('#f'+i+'_r4').value, r3:$('#f'+i+'_r3').value,
-    r2:$('#f'+i+'_r2').value, upRate:$('#f'+i+'_upRate').value,
-    ups:JSON.parse($('#f'+i+'_ups').value||'[]'), note:$('#f'+i+'_note').value
-  };
-}
-async function savePool(i){
-  try{ await api('/api/admin/pools',{method:'POST',body:JSON.stringify(collect(i))}); msg('保存成功',true); await loadPools(); }
-  catch(e){ msg(e.message); }
-}
-async function togglePool(id){
-  try{ await api('/api/admin/pools/'+encodeURIComponent(id)+'/toggle',{method:'POST',body:'{}'}); msg('状态已切换',true); await loadPools(); }
-  catch(e){ msg(e.message); }
-}
-async function addPool(){
-  const id=prompt('新卡池 ID（英文/数字/下划线）','event-2026');
-  if(!id) return;
-  const now=Date.now();
-  try{
-    await api('/api/admin/pools',{method:'POST',body:JSON.stringify({
-      id,name:id,type:'normal',enabled:0,startAt:now,endAt:now+7*86400000,
-      r4:'0.300%',r3:'2.700%',r2:'37.000%',upRate:'50%',ups:[],note:'新建卡池，请补全配置后启用'
-    })});
-    msg('已新增（默认关闭）',true); await loadPools();
-  }catch(e){ msg(e.message); }
-}
-async function loadDraws(){
-  const d=await api('/api/admin/draws?limit=100');
-  $('#draws').innerHTML=d.draws.map(r=>\`<tr><td>\${r.id}</td><td>\${esc(r.nickname||r.uid.slice(0,8))}</td><td>\${esc(r.pool_id)}</td><td>\${r.star}★</td><td>\${esc(r.char_name)}</td><td>\${r.is_up?'UP':'-'}</td><td>\${new Date(r.created_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>\`).join('')||'<tr><td colspan="7">暂无记录</td></tr>';
-}
-async function changePw(){
-  try{
-    await api('/api/admin/password',{method:'POST',body:JSON.stringify({oldPassword:$('#oldPw').value,newPassword:$('#newPw').value})});
-    msg('密码已修改，请重新登录',true); setTimeout(()=>location.reload(),1200);
-  }catch(e){ msg(e.message); }
-}
-(async function(){
-  // 先看是否已登录
-  try{ const me=await api('/api/admin/session'); enterMain(me.username||'已登录'); return; }catch(_){}
-  // 未登录：根据是否已注册管理员，切换注册/登录表单
-  try{
-    const s=await api('/api/admin/status');
-    setAuthMode(s.registered?'login':'register');
-  }catch(_){ setAuthMode('login'); }
-})();
-</script>
-</body>
-</html>
-`;
+const HTML_ADMIN = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>招募管理端 · Cloudflare Workers + D1</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;font-family:\"PingFang SC\",\"Microsoft YaHei\",system-ui,sans-serif;background:#f2f5fb;color:#1b2b48;font-size:14px}\nheader{background:#0d2b52;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}\nheader b{letter-spacing:2px}\nmain{max-width:1080px;margin:22px auto;padding:0 16px}\n.card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 4px 18px rgba(20,40,80,.08)}\nh2{font-size:16px;margin:0 0 14px}\nlabel{display:block;font-size:12px;color:#5b6b88;margin-bottom:4px}\ninput,select,textarea{width:100%;border:1px solid #ccd6e8;border-radius:8px;padding:8px 10px;font-size:13px;background:#fff;color:#1b2b48}\ntextarea{min-height:56px;resize:vertical}\n.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}\n.grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}\n.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}\nbutton{border:none;border-radius:8px;padding:9px 14px;cursor:pointer;font-size:13px;font-weight:700}\n.primary{background:#1a73e8;color:#fff}.danger{background:#e95353;color:#fff}.ghost{background:#e8edf6;color:#42557a}\nbutton:hover{filter:brightness(.95)}\n.bar{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}\n.err{background:#ffe8e8;color:#a02020;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px}\n.ok{background:#e5f7ee;color:#1c7a45;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px}\ntable{width:100%;border-collapse:collapse;font-size:12px}\nth,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e6ebf4}\nth{color:#5b6b88;font-weight:600}\n#login{max-width:380px;margin:80px auto}\n.pool-item{border:1px solid #e2e8f3;border-radius:10px;padding:14px;margin-bottom:14px;background:#fbfcff}\n.pool-item.off{opacity:.6}\n.tag{font-size:11px;background:#e8f0ff;color:#1a73e8;border-radius:999px;padding:2px 8px;margin-left:8px}\n.tag.gold{background:#fff3d6;color:#9a6a00}\n.subtle{font-size:12px;color:#8a97ad;font-weight:400}\n.prompt-box{background:#0f1c33;color:#cfe4ff;border-radius:10px;padding:12px;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:150px;overflow:auto;font-family:ui-monospace,monospace}\n.chip{display:inline-block;font-size:11px;border-radius:6px;padding:2px 7px;margin:1px;background:#eef3fc;color:#42557a}\n.chip.up{background:#ffe3ef;color:#b02060}\n.chip.off{background:#eee;color:#999;text-decoration:line-through}\n.char-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #eef1f7;padding:6px 2px;font-size:12px;flex-wrap:wrap}\n.char-row .grow{flex:1;min-width:120px}\n.char-row input,.char-row select{width:auto;padding:5px 7px}\n@media(max-width:700px){.grid,.grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.g2{grid-template-columns:1fr}}\n</style>\n</head>\n<body>\n<header><b>招募管理端</b><span id=\"who\"></span></header>\n\n<div id=\"login\" class=\"card\">\n  <h2 id=\"authTitle\">管理员登录</h2>\n  <div id=\"loginErr\" class=\"err\" style=\"display:none\"></div>\n  <label>用户名</label><input id=\"lgUser\" autocomplete=\"username\">\n  <label style=\"margin-top:10px\">密码</label><input id=\"lgPass\" type=\"password\" autocomplete=\"current-password\">\n  <div id=\"regRow\" style=\"display:none\">\n    <label style=\"margin-top:10px\">确认密码</label><input id=\"lgPass2\" type=\"password\" autocomplete=\"new-password\">\n  </div>\n  <div class=\"bar\"><button class=\"primary\" id=\"authBtn\" onclick=\"submitAuth()\">登录</button></div>\n  <p id=\"authHint\" style=\"font-size:12px;color:#8a97ad;margin-top:14px\"></p>\n</div>\n\n<main id=\"main\" style=\"display:none\">\n  <div id=\"msg\"></div>\n\n  <section class=\"card\">\n    <h2>卡池配置 <span style=\"font-size:12px;font-weight:400;color:#8a97ad\">只有 enabled=1 且在时间窗内的池才会出现在玩家端</span></h2>\n    <div id=\"pools\"></div>\n    <div class=\"bar\">\n      <button class=\"ghost\" onclick=\"addPool()\">＋ 新增卡池</button>\n      <button class=\"ghost\" onclick=\"loadPools()\">刷新列表</button>\n    </div>\n  </section>\n\n  <section class=\"card\">\n    <h2>最近抽卡流水</h2>\n    <div class=\"bar\"><button class=\"ghost\" onclick=\"loadDraws()\">刷新</button></div>\n    <table><thead><tr><th>ID</th><th>玩家</th><th>卡池</th><th>星级</th><th>角色</th><th>UP</th><th>时间</th></tr></thead><tbody id=\"draws\"></tbody></table>\n  </section>\n\n  <section class=\"card\">\n    <h2>角色管理 <span class=\"subtle\">所有卡池、所有星级的角色都由这里定义；某池未定义的星级会回退到全局角色</span></h2>\n    <div class=\"grid g2\">\n      <div><label>查看卡池角色</label><select id=\"charPool\" onchange=\"loadCharacters()\"><option value=\"all\">全部</option><option value=\"global\">全局(global)</option></select></div>\n      <div style=\"display:flex;align-items:flex-end\"><button class=\"ghost\" onclick=\"loadCharacters()\">刷新角色</button></div>\n    </div>\n    <div id=\"charList\" style=\"margin-top:12px\"></div>\n    <div class=\"grid g3\" style=\"margin-top:12px;border-top:1px dashed #dbe3f0;padding-top:12px\">\n      <div><label>新增角色名</label><input id=\"ncName\" placeholder=\"例如 星野\"></div>\n      <div><label>星级</label><select id=\"ncStar\"><option value=\"4\">4★</option><option value=\"3\">3★</option><option value=\"2\">2★</option><option value=\"1\">1★</option></select></div>\n      <div><label>所属卡池ID</label><input id=\"ncPool\" value=\"global\" placeholder=\"global 或 normal/archive\"></div>\n    </div>\n    <div class=\"bar\"><label style=\"display:flex;align-items:center;gap:5px;margin:0\"><input type=\"checkbox\" id=\"ncUp\" style=\"width:auto\"> 设为UP</label><button class=\"primary\" onclick=\"addCharacter()\">＋ 添加角色</button></div>\n\n    <div style=\"margin-top:16px;border-top:1px dashed #dbe3f0;padding-top:14px\">\n      <h3 style=\"font-size:13px;margin:0 0 8px\">批量导入（粘贴 AI 生成的 JSON）</h3>\n      <label>导入到卡池ID</label><input id=\"impPool\" value=\"global\" placeholder=\"global 或具体卡池ID\">\n      <label style=\"margin-top:8px\">角色 JSON 数组</label>\n      <textarea id=\"impJson\" style=\"min-height:90px\" placeholder='[{\"name\":\"星野\",\"star\":4,\"is_up\":1,\"pool_id\":\"global\"}]'></textarea>\n      <div class=\"bar\"><button class=\"primary\" onclick=\"importCharacters()\">导入角色</button><button class=\"ghost\" onclick=\"copyPrompt()\">复制 AI 提示词</button></div>\n      <p class=\"subtle\" style=\"margin:10px 0 6px\">把下面这段提示词发给 AI，让它生成角色 JSON，再粘贴到上面的输入框导入：</p>\n      <div class=\"prompt-box\" id=\"aiPrompt\">加载中…</div>\n      <div class=\"bar\"><button class=\"ghost\" onclick=\"exportData('characters','json')\">导出角色 JSON</button><button class=\"ghost\" onclick=\"exportData('characters','txt')\">导出角色 TXT</button></div>\n    </div>\n  </section>\n\n  <section class=\"card\">\n    <h2>测试额度 <span class=\"subtle\">每次领取不超过 48000 石头，可重复领取；发放到管理员当前 IP 对应的玩家</span></h2>\n    <div class=\"grid g2\">\n      <div><label>本次领取数量（1 - 48000）</label><input id=\"testAmt\" type=\"number\" value=\"48000\" min=\"1\" max=\"48000\"></div>\n      <div><label>目标玩家 UID（留空=当前IP玩家）</label><input id=\"testUid\" placeholder=\"可选\"></div>\n    </div>\n    <div class=\"bar\"><button class=\"primary\" onclick=\"grantStones()\">领取测试额度</button></div>\n  </section>\n\n  <section class=\"card\">\n    <h2>背包管理 <span class=\"subtle\">抽到的角色进入玩家背包；删除卡池不会删除背包中的角色</span></h2>\n    <div class=\"grid g2\">\n      <div><label>查看玩家 UID（留空=全部）</label><input id=\"bagUid\" placeholder=\"可选\"></div>\n      <div style=\"display:flex;align-items:flex-end;gap:8px\"><button class=\"ghost\" onclick=\"loadAdminInventory()\">刷新背包</button></div>\n    </div>\n    <div id=\"adminBag\" style=\"margin-top:12px;max-height:320px;overflow:auto\"></div>\n    <div class=\"bar\">\n      <button class=\"ghost\" onclick=\"exportData('inventory','json')\">导出背包 JSON</button>\n      <button class=\"ghost\" onclick=\"exportData('inventory','txt')\">导出背包 TXT</button>\n    </div>\n  </section>\n\n  <section class=\"card\">\n    <h2>修改管理员密码</h2>\n    <div class=\"grid g3\">\n      <div><label>原密码</label><input id=\"oldPw\" type=\"password\"></div>\n      <div><label>新密码（至少 8 位）</label><input id=\"newPw\" type=\"password\"></div>\n      <div style=\"display:flex;align-items:flex-end\"><button class=\"primary\" onclick=\"changePw()\">修改密码</button></div>\n    </div>\n  </section>\n\n  <section class=\"card\" style=\"border:1px solid #f3c5c5\">\n    <h2 style=\"color:#a02020\">注销管理员账户</h2>\n    <p style=\"font-size:12px;color:#8a6a6a;margin:0 0 10px\">删除后本系统将回到\"未注册\"状态，需重新注册管理员才能再次进入后台。此操作不可撤销。</p>\n    <div class=\"grid g2\">\n      <div><label>输入当前密码以确认</label><input id=\"delPass\" type=\"password\"></div>\n      <div style=\"display:flex;align-items:flex-end\"><button class=\"danger\" onclick=\"deleteAccount()\">永久注销账户</button></div>\n    </div>\n  </section>\n\n  <div class=\"bar\"><button class=\"danger\" onclick=\"logout()\">退出登录</button></div>\n</main>\n\n<script>\nconst $=s=>document.querySelector(s);\nfunction esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\nfunction msg(text,ok=false){const e=$('#msg');e.innerHTML=`<div class=\"${ok?'ok':'err'}\">${esc(text)}</div>`;setTimeout(()=>e.innerHTML='',3000);}\nasync function api(path,opts={}){\n  const res=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts));\n  const d=await res.json().catch(()=>({}));\n  if(!res.ok) throw new Error(d.error||('请求失败 '+res.status));\n  return d;\n}\nfunction toLocalInput(ms){\n  const d=new Date(ms+8*3600000);\n  return d.toISOString().slice(0,16);\n}\nfunction fromLocalInput(v){ return new Date(v+':00+08:00').getTime(); }\n\nlet authMode='login'; // login | register\nfunction setAuthMode(mode){\n  authMode=mode;\n  const reg=mode==='register';\n  $('#authTitle').textContent=reg?'注册管理员':'管理员登录';\n  $('#authBtn').textContent=reg?'注册并进入':'登录';\n  $('#regRow').style.display=reg?'block':'none';\n  $('#authHint').textContent=reg?'本系统仅允许一个管理员账户，首次使用请注册。':'';\n}\nasync function submitAuth(){\n  $('#loginErr').style.display='none';\n  const username=$('#lgUser').value.trim(), password=$('#lgPass').value;\n  if(authMode==='register'){\n    if($('#lgPass2').value!==password){ return showAuthErr('两次输入的密码不一致'); }\n    if(password.length<8){ return showAuthErr('密码至少 8 位'); }\n    try{\n      const d=await api('/api/admin/register',{method:'POST',body:JSON.stringify({username,password})});\n      enterMain(d.username);\n    }catch(e){ showAuthErr(e.message); }\n  }else{\n    try{\n      const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username,password})});\n      enterMain(d.username);\n    }catch(e){ showAuthErr(e.message); }\n  }\n}\nfunction showAuthErr(m){ const e=$('#loginErr'); e.style.display='block'; e.textContent=m; }\nfunction enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadPools(),loadDraws(),loadCharacters(),loadAdminInventory(),loadAiPrompt(),loadPoolsIntoSelector()]); }\nasync function deleteAccount(){\n  const pw=$('#delPass').value;\n  if(!pw) return msg('请输入当前密码');\n  if(!confirm('确定要永久注销管理员账户吗？此操作不可撤销，注销后需重新注册。')) return;\n  try{\n    await api('/api/admin/account',{method:'DELETE',body:JSON.stringify({password:pw})});\n    alert('管理员账户已注销，即将返回注册页');\n    location.reload();\n  }catch(e){ msg(e.message); }\n}\nasync function logout(){ await api('/api/admin/logout',{method:'POST',body:'{}'}); location.reload(); }\n\nasync function loadPools(){\n  const d=await api('/api/admin/pools');\n  $('#pools').innerHTML=d.pools.map((p,i)=>{\n    const typeTag=p.type==='archive'?'<span class=\"tag gold\">档案</span>':'<span class=\"tag\">普通</span>';\n    return `<div class=\"pool-item ${p.enabled?'':'off'}\" id=\"pi${i}\">\n      <h3 style=\"margin:0 0 12px;font-size:14px\">${esc(p.id)} ${typeTag}</h3>\n      <div class=\"grid\">\n        <div><label>ID（唯一）</label><input id=\"f${i}_id\" value=\"${esc(p.id)}\"></div>\n        <div><label>名称</label><input id=\"f${i}_name\" value=\"${esc(p.name)}\"></div>\n        <div><label>类型</label><select id=\"f${i}_type\"><option value=\"normal\" ${p.type==='normal'?'selected':''}>普通招募</option><option value=\"archive\" ${p.type==='archive'?'selected':''}>档案招募</option></select></div>\n        <div><label>启用</label><select id=\"f${i}_enabled\"><option value=\"1\" ${p.enabled?'selected':''}>开启</option><option value=\"0\" ${!p.enabled?'selected':''}>关闭</option></select></div>\n      </div>\n      <div class=\"grid g2\" style=\"margin-top:10px\">\n        <div><label>开始时间（GMT+8）</label><input id=\"f${i}_start\" type=\"datetime-local\" value=\"${toLocalInput(p.startAt)}\"></div>\n        <div><label>结束时间（GMT+8）</label><input id=\"f${i}_end\" type=\"datetime-local\" value=\"${toLocalInput(p.endAt)}\"></div>\n      </div>\n      <div class=\"grid\" style=\"margin-top:10px\">\n        <div><label>4★ 概率</label><input id=\"f${i}_r4\" value=\"${esc(p.r4)}\"></div>\n        <div><label>3★ 概率</label><input id=\"f${i}_r3\" value=\"${esc(p.r3)}\"></div>\n        <div><label>2★ 概率</label><input id=\"f${i}_r2\" value=\"${esc(p.r2)}\"></div>\n        <div><label>彩升4★</label><input id=\"f${i}_upRate\" value=\"${esc(p.upRate)}\"></div>\n      </div>\n      <div class=\"grid g2\" style=\"margin-top:10px\">\n        <div><label>UP 角色（JSON 数组，最多2个）</label><input id=\"f${i}_ups\" value=\"${esc(JSON.stringify(p.ups))}\"></div>\n        <div><label>说明</label><input id=\"f${i}_note\" value=\"${esc(p.note)}\"></div>\n      </div>\n      <div class=\"bar\">\n        <button class=\"primary\" onclick=\"savePool(${i})\">保存</button>\n        <button class=\"ghost\" onclick=\"togglePool('${esc(p.id)}')\">${p.enabled?'停用':'启用'}</button>\n      </div>\n    </div>`;\n  }).join('');\n}\nfunction collect(i){\n  return {\n    id:$('#f'+i+'_id').value.trim(), name:$('#f'+i+'_name').value.trim(), type:$('#f'+i+'_type').value,\n    enabled:$('#f'+i+'_enabled').value==='1', startAt:fromLocalInput($('#f'+i+'_start').value),\n    endAt:fromLocalInput($('#f'+i+'_end').value), r4:$('#f'+i+'_r4').value, r3:$('#f'+i+'_r3').value,\n    r2:$('#f'+i+'_r2').value, upRate:$('#f'+i+'_upRate').value,\n    ups:JSON.parse($('#f'+i+'_ups').value||'[]'), note:$('#f'+i+'_note').value\n  };\n}\nasync function savePool(i){\n  try{ await api('/api/admin/pools',{method:'POST',body:JSON.stringify(collect(i))}); msg('保存成功',true); await loadPools(); }\n  catch(e){ msg(e.message); }\n}\nasync function togglePool(id){\n  try{ await api('/api/admin/pools/'+encodeURIComponent(id)+'/toggle',{method:'POST',body:'{}'}); msg('状态已切换',true); await loadPools(); }\n  catch(e){ msg(e.message); }\n}\nasync function addPool(){\n  const id=prompt('新卡池 ID（英文/数字/下划线）','event-2026');\n  if(!id) return;\n  const now=Date.now();\n  try{\n    await api('/api/admin/pools',{method:'POST',body:JSON.stringify({\n      id,name:id,type:'normal',enabled:0,startAt:now,endAt:now+7*86400000,\n      r4:'0.300%',r3:'2.700%',r2:'37.000%',upRate:'50%',ups:[],note:'新建卡池，请补全配置后启用'\n    })});\n    msg('已新增（默认关闭）',true); await loadPools();\n  }catch(e){ msg(e.message); }\n}\nasync function loadDraws(){\n  const d=await api('/api/admin/draws?limit=100');\n  $('#draws').innerHTML=d.draws.map(r=>`<tr><td>${r.id}</td><td>${esc(r.nickname||r.uid.slice(0,8))}</td><td>${esc(r.pool_id)}</td><td>${r.star}★</td><td>${esc(r.char_name)}</td><td>${r.is_up?'UP':'-'}</td><td>${new Date(r.created_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>`).join('')||'<tr><td colspan=\"7\">暂无记录</td></tr>';\n}\n/* ---- 角色管理 ---- */\nasync function loadPoolsIntoSelector(){\n  try{\n    const d=await api('/api/admin/pools');\n    const sel=$('#charPool');\n    const pools=d.pools.map(p=>p.id).filter((v,i,a)=>a.indexOf(v)===i);\n    sel.innerHTML='<option value=\"all\">全部</option><option value=\"global\">全局(global)</option>'+\n      pools.map(id=>`<option value=\"${esc(id)}\">${esc(id)}</option>`).join('');\n  }catch(_){}\n}\nasync function loadCharacters(){\n  const pool=$('#charPool').value||'all';\n  try{\n    const d=await api('/api/admin/characters?poolId='+encodeURIComponent(pool));\n    const list=d.characters||[];\n    $('#charList').innerHTML=list.map(c=>\n      `<div class=\"char-row\">\n        <span class=\"grow\">${'★'.repeat(c.star)} <b>${esc(c.name)}</b> ${c.is_up?'<span class=\"chip up\">UP</span>':''} <span class=\"chip\">${esc(c.pool_id)}</span>${c.enabled?'':'<span class=\"chip off\">停用</span>'}</span>\n        <button class=\"ghost\" onclick=\"toggleChar(${c.id},${c.enabled?0:1})\">${c.enabled?'停用':'启用'}</button>\n        <button class=\"danger\" onclick=\"delCharacter(${c.id})\">删除</button>\n      </div>`).join('')||'<div class=\"subtle\">该卡池暂无角色</div>';\n  }catch(e){ msg(e.message); }\n}\nasync function addCharacter(){\n  const name=$('#ncName').value.trim();\n  if(!name) return msg('请输入角色名');\n  try{\n    await api('/api/admin/characters',{method:'POST',body:JSON.stringify({\n      name, star:Number($('#ncStar').value), pool_id:$('#ncPool').value.trim()||'global', is_up:$('#ncUp').checked\n    })});\n    $('#ncName').value=''; msg('已添加角色',true); await loadCharacters();\n  }catch(e){ msg(e.message); }\n}\nasync function toggleChar(id,enabled){\n  try{\n    const d=await api('/api/admin/characters');\n    const c=(d.characters||[]).find(x=>x.id===id);\n    if(!c) return;\n    await api('/api/admin/characters',{method:'POST',body:JSON.stringify({\n      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,enabled:!!enabled\n    })});\n    await loadCharacters();\n  }catch(e){ msg(e.message); }\n}\nasync function delCharacter(id){\n  if(!confirm('确定删除该角色？')) return;\n  try{ await api('/api/admin/characters/'+id,{method:'DELETE',body:'{}'}); msg('已删除',true); await loadCharacters(); }\n  catch(e){ msg(e.message); }\n}\nasync function importCharacters(){\n  const poolId=$('#impPool').value.trim()||'global';\n  const text=$('#impJson').value.trim();\n  if(!text) return msg('请粘贴角色 JSON');\n  try{\n    const d=await api('/api/admin/characters/import',{method:'POST',body:JSON.stringify({pool_id:poolId,items:text})});\n    msg('成功导入 '+d.imported+' 名角色',true); $('#impJson').value=''; await loadCharacters();\n  }catch(e){ msg(e.message); }\n}\nasync function loadAiPrompt(){\n  try{ const d=await api('/api/admin/ai-prompt'); $('#aiPrompt').textContent=d.prompt; }catch(e){ $('#aiPrompt').textContent='加载失败'; }\n}\nasync function copyPrompt(){\n  const t=$('#aiPrompt').textContent;\n  try{ await navigator.clipboard.writeText(t); msg('提示词已复制',true); }\n  catch(_){ msg('复制失败，请手动选择复制'); }\n}\n/* ---- 测试额度 ---- */\nasync function grantStones(){\n  const amount=Number($('#testAmt').value);\n  const uid=$('#testUid').value.trim();\n  if(!amount||amount<1) return msg('请输入有效额度');\n  if(amount>48000) return msg('每次领取不能超过 48000 石头');\n  try{\n    const d=await api('/api/admin/test-stones',{method:'POST',body:JSON.stringify({amount,uid})});\n    msg(`已发放 ${d.amount} 石头给玩家 ${d.uid.slice(0,8)}`,true);\n  }catch(e){ msg(e.message); }\n}\n/* ---- 背包管理 & 导出 ---- */\nasync function loadAdminInventory(){\n  const uid=$('#bagUid').value.trim();\n  try{\n    const d=await api('/api/admin/inventory'+(uid?'?uid='+encodeURIComponent(uid):''));\n    const items=d.items||[];\n    $('#adminBag').innerHTML=items.map(r=>\n      `<div class=\"char-row\"><span class=\"grow\">${'★'.repeat(r.star)} <b>${esc(r.name)}</b> ${r.is_up?'<span class=\"chip up\">UP</span>':''} <span class=\"chip\">uid:${esc(String(r.uid).slice(0,8))}</span> <span class=\"chip\">${esc(r.pool_name||r.pool_id)}</span></span><button class=\"danger\" onclick=\"delAdminBag(${r.id})\">删除</button></div>`\n    ).join('')||'<div class=\"subtle\">暂无背包记录</div>';\n  }catch(e){ msg(e.message); }\n}\nasync function delAdminBag(id){\n  if(!confirm('确定删除这张背包卡？')) return;\n  try{ await api('/api/admin/inventory/'+id,{method:'DELETE',body:'{}'}); await loadAdminInventory(); msg('已删除',true); }\n  catch(e){ msg(e.message); }\n}\nfunction exportData(type,fmt){\n  const a=document.createElement('a');\n  a.href='/api/admin/export?type='+type+'&format='+fmt;\n  a.download=''; document.body.appendChild(a); a.click(); a.remove();\n  toastMsg&&toastMsg('已导出 '+type+' '+fmt.toUpperCase());\n}\nfunction toastMsg(t){ msg(t,true); }\nasync function changePw(){\n  try{\n    await api('/api/admin/password',{method:'POST',body:JSON.stringify({oldPassword:$('#oldPw').value,newPassword:$('#newPw').value})});\n    msg('密码已修改，请重新登录',true); setTimeout(()=>location.reload(),1200);\n  }catch(e){ msg(e.message); }\n}\n(async function(){\n  // 先看是否已登录\n  try{ const me=await api('/api/admin/session'); enterMain(me.username||'已登录'); return; }catch(_){}\n  // 未登录：根据是否已注册管理员，切换注册/登录表单\n  try{\n    const s=await api('/api/admin/status');\n    setAuthMode(s.registered?'login':'register');\n  }catch(_){ setAuthMode('login'); }\n})();\n</script>\n</body>\n</html>\n";
 
 
-/* ===== 路由与接口 (index.js) ===== */
+/* ===== index.js (business logic) ===== */
 const PPM = 1000000;
 const DEFAULT_STONES = 24000;
 const SIGNIN_BONUS = 24000;
 const DRAW_COST = { 1: 120, 10: 1200 };
 const ADMIN_COOKIE = 'ba_admin_session';
 const USER_COOKIE = 'ba_uid';
+const TEST_STONE_MAX = 48000; // 测试额度每次领取上限
 // 种子遗留的占位管理员 created_at=0，允许注册时覆盖；真正注册的 created_at>0
 const SEED_ADMIN_CREATED_AT = 0;
+const DEFAULT_NICKNAME = '正式玩家';
 
 function reply(data, status = 200, opts = {}) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -859,24 +168,31 @@ function safeJson(text, fallback) {
 }
 function validUid(uid) { return /^[a-f0-9]{32}$/.test(uid || ''); }
 
-/* ================= 玩家身份（匿名 cookie，正式业务可接登录） ================= */
+/* ================= 玩家身份（由 IP 派生，石头按 IP 保存） ================= */
+function clientIP(request) {
+  const h = request.headers;
+  const ip = h.get('CF-Connecting-IP') || h.get('cf-connecting-ip')
+    || (h.get('x-forwarded-for') || '').split(',')[0].trim()
+    || h.get('x-real-ip') || h.get('X-Real-IP') || '127.0.0.1';
+  return ip || '127.0.0.1';
+}
+async function uidFromIP(request) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ba-ip|' + clientIP(request)));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
 async function ensureUser(request, env) {
-  const cookies = parseCookies(request);
-  let uid = cookies[USER_COOKIE];
-  if (validUid(uid)) {
-    const { results } = await env.DB.prepare('SELECT uid FROM users WHERE uid=?').bind(uid).all();
-    if (results.length) return { uid, needCookie: false };
-  }
-  uid = randomHex(16);
+  const uid = await uidFromIP(request);
+  const { results } = await env.DB.prepare('SELECT uid FROM users WHERE uid=?').bind(uid).all();
+  if (results.length) return { uid };
   const now = Date.now();
   const stmts = [
     env.DB.prepare('INSERT OR IGNORE INTO users (uid,nickname,stones,total_pulls,sign_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
-      .bind(uid, '演示玩家', DEFAULT_STONES, 0, '', now, now),
+      .bind(uid, DEFAULT_NICKNAME, DEFAULT_STONES, 0, '', now, now),
     env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(uid, 'normal', 0, now),
     env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(uid, 'archive', 0, now)
   ];
   await env.DB.batch(stmts);
-  return { uid, needCookie: true };
+  return { uid };
 }
 
 async function getProfile(env, uid) {
@@ -886,16 +202,16 @@ async function getProfile(env, uid) {
   const pityRows = await env.DB.prepare('SELECT pool_type,pity FROM user_pity WHERE uid=?').bind(uid).all();
   const pity = { normal: 0, archive: 0 };
   for (const r of pityRows.results) pity[r.pool_type] = r.pity;
+  let nickname = u.nickname;
+  if (!nickname || nickname === '演示玩家' || nickname === 'Player') nickname = DEFAULT_NICKNAME;
   return {
-    uid: u.uid, nickname: u.nickname, stones: u.stones,
+    uid: u.uid, nickname, stones: u.stones,
     totalPulls: u.total_pulls, signDate: u.sign_date,
     pity, spark: u.total_pulls % 200
   };
 }
-function userCookie(uid, secure) { return makeCookie(USER_COOKIE, uid, { secure, maxAge: 86400 * 365 }); }
 
 /* ================= 公开接口 ================= */
-// GET /api/public/pools —— 只返回当期、enabled=1、时间窗内的池
 async function publicPools(env) {
   const now = Date.now();
   const { results } = await env.DB.prepare(`
@@ -904,11 +220,7 @@ async function publicPools(env) {
     ORDER BY CASE type WHEN 'normal' THEN 0 ELSE 1 END, id
   `).bind(now, now).all();
   const pools = results.map(p => ({
-    id: p.id,
-    name: p.name,
-    type: p.type,
-    endAt: p.end_at,
-    // 概率由服务端格式化后下发，前端只显示，不参与计算
+    id: p.id, name: p.name, type: p.type, endAt: p.end_at,
     rates: {
       r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
       r1: pct(Math.max(0, PPM - p.r4 - p.r3 - p.r2))
@@ -920,7 +232,21 @@ async function publicPools(env) {
   return reply({ pools });
 }
 
-// POST /api/gacha/draw —— 概率计算、扣费、pity、流水全部在服务端完成
+// 按卡池取角色：该池定义了某星级则只用该池角色，否则回退全局(global)角色
+async function charactersForPool(env, poolId) {
+  const { results: poolChars } = await env.DB.prepare('SELECT name,star,is_up FROM characters WHERE enabled=1 AND pool_id=?').bind(poolId).all();
+  const { results: globalChars } = await env.DB.prepare("SELECT name,star,is_up FROM characters WHERE enabled=1 AND pool_id='global'").all();
+  const byStar = {};
+  for (const c of globalChars) (byStar[c.star] ||= []).push(c);
+  const definedStars = new Set(poolChars.map(c => Number(c.star)));
+  const eff = [];
+  for (const s of [1, 2, 3, 4]) {
+    if (definedStars.has(s)) eff.push(...poolChars.filter(c => Number(c.star) === s));
+    else if (byStar[s] && byStar[s].length) eff.push(...byStar[s]);
+  }
+  return eff;
+}
+
 async function draw(request, env, uid) {
   const b = await bodyOf(request);
   const poolId = String(b.poolId || '');
@@ -937,13 +263,13 @@ async function draw(request, env, uid) {
   const cost = DRAW_COST[count];
   const { results: users } = await env.DB.prepare('SELECT stones FROM users WHERE uid=?').bind(uid).all();
   if (!users.length) return fail('玩家不存在', 404);
-  if (users[0].stones < cost) return fail('石头不足，请先签到');
+  if (users[0].stones < cost) return fail('石头不足，请先签到或领取测试额度');
 
   const pityRow = await env.DB.prepare('SELECT pity FROM user_pity WHERE uid=? AND pool_type=?').bind(uid, pool.type).all();
   const pity = pityRow.results[0]?.pity || 0;
 
-  const { results: characters } = await env.DB.prepare('SELECT name,star,is_up FROM characters WHERE enabled=1').all();
-  if (!characters.length) return fail('角色库为空，请联系管理员', 500);
+  const characters = await charactersForPool(env, poolId);
+  if (!characters.length) return fail('当前卡池没有可用角色，请联系管理员配置', 500);
 
   const outcome = roll(pool, count, pity, characters);
 
@@ -957,17 +283,42 @@ async function draw(request, env, uid) {
   for (const r of outcome.results) {
     stmts.push(env.DB.prepare(`INSERT INTO draw_logs (uid,pool_id,star,char_name,is_up,created_at) VALUES (?,?,?,?,?,?)`)
       .bind(uid, poolId, r.star, r.name, r.isUp, now));
+    // 抽到的角色进入背包（存快照，卡池删除也不影响）
+    stmts.push(env.DB.prepare(`INSERT INTO inventory (uid,pool_id,pool_name,name,star,is_up,is_pity,created_at) VALUES (?,?,?,?,?,?,?,?)`)
+      .bind(uid, poolId, pool.name, r.name, r.star, r.isUp, r.pityHit ? 1 : 0, now));
   }
   await env.DB.batch(stmts);
 
   const profile = await getProfile(env, uid);
-  return reply({
-    results: outcome.results, cost, poolName: pool.name,
-    stones: profile.stones, pity: outcome.pity, profile
-  });
+  return reply({ results: outcome.results, cost, poolName: pool.name, stones: profile.stones, pity: outcome.pity, profile });
 }
 
-/* ================= 管理端鉴权 ================= */
+/* ================= 背包 ================= */
+async function getInventory(env, uid) {
+  const { results } = await env.DB.prepare('SELECT id,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory WHERE uid=? ORDER BY id DESC').bind(uid).all();
+  const byStar = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  for (const r of results) byStar[r.star] = (byStar[r.star] || 0) + 1;
+  return { items: results, count: results.length, byStar };
+}
+async function deleteInventory(env, uid, id) {
+  const row = await env.DB.prepare('SELECT id FROM inventory WHERE id=? AND uid=?').bind(Number(id) || 0, uid).first();
+  if (!row) return fail('背包中无此角色', 404);
+  await env.DB.prepare('DELETE FROM inventory WHERE id=? AND uid=?').bind(Number(id), uid).run();
+  return reply({ ok: true });
+}
+function inventoryText(items) {
+  return items.map(r => `${'★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}${r.is_pity ? ' [保底]' : ''}　来源:${r.pool_name || r.pool_id}`).join('\n');
+}
+async function exportInventory(request, env, uid) {
+  const format = String((new URL(request.url).searchParams.get('format') || 'txt')).toLowerCase();
+  const { items } = await getInventory(env, uid);
+  if (format === 'json') {
+    return new Response(JSON.stringify(items, null, 2), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="inventory.json"' } });
+  }
+  return new Response(inventoryText(items), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="inventory.txt"' } });
+}
+
+/* ================= 管理端鉴权（保持原样，不动账号/密码逻辑） ================= */
 async function requireAdmin(request, env) {
   const token = parseCookies(request)[ADMIN_COOKIE];
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
@@ -981,8 +332,6 @@ async function requireAdmin(request, env) {
 function adminCookie(token, secure, maxAge = 86400 * 7) {
   return makeCookie(ADMIN_COOKIE, token, { secure, maxAge });
 }
-
-// 是否存在“真实注册”的管理员（种子占位 created_at=0 不算已注册）
 async function realAdminCount(env) {
   const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM admins WHERE created_at > ?').bind(SEED_ADMIN_CREATED_AT).all();
   return results[0] ? Number(results[0].n) : 0;
@@ -1001,7 +350,6 @@ async function adminRegister(request, env) {
   if (password.length < 8) return fail('密码至少 8 位');
   const hash = await hashPassword(password);
   const now = Date.now();
-  // 覆盖种子占位记录（id=1，created_at=0）或新建
   const { results } = await env.DB.prepare('SELECT id FROM admins WHERE created_at <= ? ORDER BY id LIMIT 1').bind(SEED_ADMIN_CREATED_AT).all();
   let adminId;
   if (results.length) {
@@ -1034,7 +382,6 @@ async function adminLogin(request, env) {
   const b = await bodyOf(request);
   const username = String(b.username || '');
   const password = String(b.password || '');
-  // created_at>0 才是真实注册的管理员，种子占位(created_at=0)不可登录
   const { results } = await env.DB.prepare('SELECT id,username,password_hash FROM admins WHERE username=? AND created_at>?')
     .bind(username, SEED_ADMIN_CREATED_AT).all();
   if (!results.length || !(await verifyPassword(password, results[0].password_hash))) {
@@ -1062,6 +409,7 @@ async function changeAdminPassword(request, env, admin) {
   return reply({ ok: true });
 }
 
+/* ================= 管理端：卡池（保持原样） ================= */
 async function adminPools(env) {
   const { results } = await env.DB.prepare('SELECT * FROM pools ORDER BY type, id').all();
   return reply({ pools: results.map(p => ({
@@ -1106,6 +454,11 @@ async function adminTogglePool(env, id) {
     .bind(results[0].enabled ? 0 : 1, Date.now(), id).run();
   return reply({ ok: true });
 }
+async function adminDeletePool(env, id) {
+  // 仅删除卡池配置；背包中的角色是快照，不受影响
+  await env.DB.prepare('DELETE FROM pools WHERE id=?').bind(id).run();
+  return reply({ ok: true });
+}
 async function adminDraws(env, limit) {
   const { results } = await env.DB.prepare(`
     SELECT d.id, d.uid, d.pool_id, d.star, d.char_name, d.is_up, d.created_at, u.nickname
@@ -1115,20 +468,161 @@ async function adminDraws(env, limit) {
   return reply({ draws: results });
 }
 
+/* ================= 管理端：角色自定义（所有池所有星级） ================= */
+const AI_PROMPT = '你是一个卡池角色配置生成器。请只输出一个 JSON 数组，不要输出任何解释文字或 Markdown 代码块。每个元素代表一名角色，字段：name(角色名字符串)、star(星级，只能是1/2/3/4的整数)、is_up(是否UP，只能是0或1)、pool_id(所属卡池ID，global 表示全局角色，或填具体卡池ID如 normal/archive)。示例：[{"name":"星野","star":4,"is_up":1,"pool_id":"archive"},{"name":"白子","star":3,"is_up":0,"pool_id":"global"}]。请根据我随后给出的主题生成 8-20 名角色，覆盖四个星级。';
+
+async function adminCharacters(env, poolId) {
+  let results;
+  if (poolId && poolId !== 'all') {
+    ({ results } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id FROM characters WHERE pool_id=? ORDER BY star DESC, id').bind(poolId).all());
+  } else {
+    ({ results } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id FROM characters ORDER BY pool_id, star DESC, id').all());
+  }
+  return reply({ characters: results });
+}
+async function adminSaveCharacter(request, env) {
+  const b = await bodyOf(request);
+  const name = String(b.name || '').trim().slice(0, 40);
+  const star = Number(b.star);
+  const poolId = String(b.pool_id || 'global').trim().slice(0, 60) || 'global';
+  if (!name || ![1, 2, 3, 4].includes(star)) return fail('角色名或星级不合法');
+  const isUp = b.is_up ? 1 : 0, enabled = b.enabled === undefined ? 1 : (b.enabled ? 1 : 0);
+  const now = Date.now();
+  if (b.id) {
+    await env.DB.prepare('UPDATE characters SET name=?,star=?,is_up=?,enabled=?,pool_id=? WHERE id=?')
+      .bind(name, star, isUp, enabled, poolId, Number(b.id)).run();
+  } else {
+    await env.DB.prepare('INSERT INTO characters (name,star,is_up,enabled,pool_id) VALUES (?,?,?,?,?)')
+      .bind(name, star, isUp, enabled, poolId).run();
+  }
+  return reply({ ok: true });
+}
+async function adminDeleteCharacter(env, id) {
+  await env.DB.prepare('DELETE FROM characters WHERE id=?').bind(Number(id) || 0).run();
+  return reply({ ok: true });
+}
+async function adminImportCharacters(request, env) {
+  const b = await bodyOf(request);
+  const poolId = String(b.pool_id || 'global').trim().slice(0, 60) || 'global';
+  let items = b.items;
+  if (typeof items === 'string') items = safeJson(items, null);
+  if (!Array.isArray(items)) return fail('需要 JSON 数组');
+  items = items.slice(0, 200);
+  const stmts = [];
+  const now = Date.now();
+  for (const it of items) {
+    const name = String(it?.name || '').trim().slice(0, 40);
+    const star = Number(it?.star);
+    if (!name || ![1, 2, 3, 4].includes(star)) continue;
+    const pid = String(it?.pool_id || poolId).trim().slice(0, 60) || poolId;
+    stmts.push(env.DB.prepare('INSERT INTO characters (name,star,is_up,enabled,pool_id) VALUES (?,?,?,?,?)')
+      .bind(name, star, it?.is_up ? 1 : 0, 1, pid));
+  }
+  if (!stmts.length) return fail('没有有效的角色数据');
+  await env.DB.batch(stmts);
+  return reply({ ok: true, imported: stmts.length });
+}
+
+/* ================= 管理端：测试额度 & 背包管理 & 导出 ================= */
+async function adminGrantStones(request, env, admin) {
+  const b = await bodyOf(request);
+  let amount = Number(b.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return fail('额度必须为正数');
+  amount = Math.min(Math.floor(amount), TEST_STONE_MAX);
+  const targetUid = validUid(b.uid) ? b.uid : await uidFromIP(request);
+  const exists = await env.DB.prepare('SELECT uid FROM users WHERE uid=?').bind(targetUid).first();
+  if (!exists) {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR IGNORE INTO users (uid,nickname,stones,total_pulls,sign_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
+        .bind(targetUid, DEFAULT_NICKNAME, DEFAULT_STONES, 0, '', now, now),
+      env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(targetUid, 'normal', 0, now),
+      env.DB.prepare('INSERT OR IGNORE INTO user_pity (uid,pool_type,pity,updated_at) VALUES (?,?,?,?)').bind(targetUid, 'archive', 0, now)
+    ]);
+  }
+  await env.DB.prepare('UPDATE users SET stones=stones+?, updated_at=? WHERE uid=?').bind(amount, Date.now(), targetUid).run();
+  await env.DB.prepare('INSERT INTO stone_grants (admin_id,uid,amount,created_at) VALUES (?,?,?,?)')
+    .bind(admin.id, targetUid, amount, Date.now()).run();
+  return reply({ ok: true, amount, capped: Number(b.amount) > TEST_STONE_MAX, uid: targetUid, profile: await getProfile(env, targetUid) });
+}
+async function adminInventory(env, uid) {
+  if (uid && uid !== 'all') return getInventory(env, uid);
+  const { results } = await env.DB.prepare('SELECT id,uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory ORDER BY id DESC LIMIT 500').all();
+  return reply({ items: results, count: results.length, byStar: null });
+}
+async function adminDeleteInventory(env, id) {
+  await env.DB.prepare('DELETE FROM inventory WHERE id=?').bind(Number(id) || 0).run();
+  return reply({ ok: true });
+}
+async function adminExport(request, env) {
+  const url = new URL(request.url);
+  const type = url.searchParams.get('type') || 'characters';
+  const format = (url.searchParams.get('format') || 'json').toLowerCase();
+  let rows;
+  if (type === 'inventory') {
+    ({ results: rows } = await env.DB.prepare('SELECT id,uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory ORDER BY id DESC').all());
+  } else {
+    ({ results: rows } = await env.DB.prepare('SELECT id,name,star,is_up,enabled,pool_id FROM characters ORDER BY pool_id, star DESC, id').all());
+  }
+  if (format === 'txt') {
+    const text = rows.map(r => type === 'inventory'
+      ? `${'★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}　uid:${r.uid}　来源:${r.pool_name || r.pool_id}`
+      : `${'★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}　池:${r.pool_id}${r.enabled ? '' : ' (停用)'}`
+    ).join('\n');
+    return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${type}.txt"` } });
+  }
+  return new Response(JSON.stringify(rows, null, 2), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="${type}.json"` } });
+}
+
+/* ================= 自动建表 + 迁移（首次请求执行，幂等） ================= */
+const CORE_DDL = [
+  "CREATE TABLE IF NOT EXISTS users (\n  uid TEXT PRIMARY KEY,\n  nickname TEXT NOT NULL DEFAULT 'Player',\n  stones INTEGER NOT NULL DEFAULT 24000,\n  total_pulls INTEGER NOT NULL DEFAULT 0,\n  sign_date TEXT NOT NULL DEFAULT '',\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS user_pity (\n  uid TEXT NOT NULL,\n  pool_type TEXT NOT NULL,\n  pity INTEGER NOT NULL DEFAULT 0,\n  updated_at INTEGER NOT NULL,\n  PRIMARY KEY (uid, pool_type)\n);",
+  "CREATE TABLE IF NOT EXISTS pools (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  type TEXT NOT NULL,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  start_at INTEGER NOT NULL,\n  end_at INTEGER NOT NULL,\n  r4 INTEGER NOT NULL,\n  r3 INTEGER NOT NULL,\n  r2 INTEGER NOT NULL,\n  up_rate INTEGER NOT NULL,\n  ups TEXT NOT NULL DEFAULT '[]',\n  note TEXT NOT NULL DEFAULT '',\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n);",
+  "CREATE INDEX IF NOT EXISTS idx_pools_current ON pools(enabled, start_at, end_at);",
+  "CREATE TABLE IF NOT EXISTS characters (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  pool_id TEXT NOT NULL DEFAULT 'global'\n);",
+  "CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star);",
+  "CREATE TABLE IF NOT EXISTS inventory (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  pool_id TEXT NOT NULL DEFAULT '',\n  pool_name TEXT NOT NULL DEFAULT '',\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  is_pity INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
+  "CREATE INDEX IF NOT EXISTS idx_inventory_uid ON inventory(uid, id DESC);",
+  "CREATE TABLE IF NOT EXISTS stone_grants (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  admin_id INTEGER NOT NULL,\n  uid TEXT NOT NULL,\n  amount INTEGER NOT NULL,\n  created_at INTEGER NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS draw_logs (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  pool_id TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  char_name TEXT NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
+  "CREATE INDEX IF NOT EXISTS idx_draw_logs_uid ON draw_logs(uid, id DESC);",
+  "CREATE TABLE IF NOT EXISTS admins (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  username TEXT NOT NULL UNIQUE,\n  password_hash TEXT NOT NULL,\n  created_at INTEGER NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS admin_sessions (\n  token TEXT PRIMARY KEY,\n  admin_id INTEGER NOT NULL,\n  expires_at INTEGER NOT NULL\n);"
+];
+const SEED_SQL = [
+  "INSERT OR IGNORE INTO characters (id,name,star,is_up,pool_id) VALUES\n  (1, CAST(X'e6a1a3e6a188c2b7e99bb6' AS TEXT), 4, 1, 'global'), (2, CAST(X'e6a1a3e6a188c2b7e5a3b9' AS TEXT), 4, 1, 'global'), (3, CAST(X'e7ab8be7bb98c2b7e8b4b0' AS TEXT), 4, 0, 'global'), (4, CAST(X'e6989fe5b191c2b7e88286' AS TEXT), 4, 0, 'global'),\n  (10, CAST(X'e5ada6e7949fc2b7e891b5' AS TEXT), 3, 0, 'global'), (11, CAST(X'e5ada6e7949fc2b7e69eab' AS TEXT), 3, 0, 'global'), (12, CAST(X'e5ada6e7949fc2b7e5879b' AS TEXT), 3, 0, 'global'), (13, CAST(X'e5ada6e7949fc2b7e6beaa' AS TEXT), 3, 0, 'global'),\n  (20, CAST(X'e5ada6e59198c2b741' AS TEXT), 2, 0, 'global'), (21, CAST(X'e5ada6e59198c2b742' AS TEXT), 2, 0, 'global'), (22, CAST(X'e5ada6e59198c2b743' AS TEXT), 2, 0, 'global'), (23, CAST(X'e5ada6e59198c2b744' AS TEXT), 2, 0, 'global'),\n  (30, CAST(X'e5ada6e59198c2b7e794b2' AS TEXT), 1, 0, 'global'), (31, CAST(X'e5ada6e59198c2b7e4b999' AS TEXT), 1, 0, 'global'), (32, CAST(X'e5ada6e59198c2b7e4b899' AS TEXT), 1, 0, 'global'), (33, CAST(X'e5ada6e59198c2b7e4b881' AS TEXT), 1, 0, 'global');",
+  "INSERT OR IGNORE INTO pools (id, name, type, enabled, start_at, end_at, r4, r3, r2, up_rate, ups, note, created_at, updated_at) VALUES\n  ('normal', CAST(X'e699aee9809ae68b9be58b9f' AS TEXT), 'normal', 1, 0, 4102444800000, 3000, 27000, 370000, 500000,\n   CAST(X'5b7b226e616d65223a22e6a1a3e6a188c2b7e99bb6222c2273746172223a347d2c7b226e616d65223a22e5ada6e7949fc2b7e891b5222c2273746172223a337d5d' AS TEXT), CAST(X'e59fbae7a180e6a682e78e8720c2b720e5bda9e4b8ad2035302520e58d872034e29885' AS TEXT), 0, 0),\n  ('archive', CAST(X'e6a1a3e6a188e68b9be58b9f' AS TEXT), 'archive', 1, 0, 4102444800000, 6000, 40000, 370000, 700000,\n   CAST(X'5b7b226e616d65223a22e6a1a3e6a188c2b7e99bb6222c2273746172223a347d2c7b226e616d65223a22e6a1a3e6a188c2b7e5a3b9222c2273746172223a347d5d' AS TEXT), CAST(X'e6a1a3e6a188e58aa0e6889020c2b72034e298852f33e2988520e6a682e78e87e68f90e9ab98' AS TEXT), 0, 0);",
+  "INSERT OR IGNORE INTO admins (id, username, password_hash, created_at) VALUES\n  (1, 'admin', 'pbkdf2$100000$8019eab352008b086765e7b087f56723$182adce78f3f2c3b7555e75e3815000e7d6d78b1f4e27fc4e799644174cc6f25', 0);"
+];
+
+let _schemaReady = null;
+async function ensureSchema(env) {
+  if (_schemaReady) return _schemaReady;
+  _schemaReady = (async () => {
+    for (const s of CORE_DDL) await env.DB.prepare(s).run();
+    // 迁移：老库 characters 表可能没有 pool_id 列
+    try { await env.DB.prepare("ALTER TABLE characters ADD COLUMN pool_id TEXT NOT NULL DEFAULT 'global'").run(); } catch (_) {}
+    try { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star)').run(); } catch (_) {}
+    // 迁移：老库可能没有 inventory / stone_grants（CORE_DDL 已含 CREATE IF NOT EXISTS）
+    for (const s of SEED_SQL) await env.DB.prepare(s).run();
+  })().catch(e => { _schemaReady = null; throw e; });
+  return _schemaReady;
+}
+
 /* ================= 路由 ================= */
 async function route(request, env) {
   const { pathname, searchParams } = new URL(request.url);
   const method = request.method;
 
+  await ensureSchema(env);
+
   if (pathname === '/api/public/pools' && method === 'GET') return publicPools(env);
 
   if (pathname.startsWith('/api/')) {
-    const cookies = parseCookies(request);
-    const { uid, needCookie } = await ensureUser(request, env);
-    const secure = isSecure(request);
-    const withCookie = data => reply(data, 200, { setCookie: needCookie ? userCookie(uid, secure) : undefined });
+    const { uid } = await ensureUser(request, env);
 
-    if (pathname === '/api/me' && method === 'GET') return withCookie(await getProfile(env, uid));
+    if (pathname === '/api/me' && method === 'GET') return reply(await getProfile(env, uid));
 
     if (pathname === '/api/auth/signin' && method === 'POST') {
       const b = await bodyOf(request);
@@ -1138,20 +632,19 @@ async function route(request, env) {
       }
       const today = todayCN();
       const u = await getProfile(env, uid);
-      if (u.signDate === today) return withCookie({ ok: false, message: '今日已签到', profile: u });
+      if (u.signDate === today) return reply({ ok: false, message: '今日已签到', profile: u });
       await env.DB.prepare('UPDATE users SET stones=stones+?, sign_date=?, updated_at=? WHERE uid=? AND sign_date<>?')
         .bind(SIGNIN_BONUS, today, Date.now(), uid, today).run();
-      return withCookie({ ok: true, bonus: SIGNIN_BONUS, profile: await getProfile(env, uid) });
+      return reply({ ok: true, bonus: SIGNIN_BONUS, profile: await getProfile(env, uid) });
     }
 
-    if (pathname === '/api/gacha/draw' && method === 'POST') {
-      const res = await draw(request, env, uid);
-      if (needCookie) {
-        const data = await res.json();
-        return reply(data, res.status, { setCookie: userCookie(uid, secure) });
-      }
-      return res;
-    }
+    if (pathname === '/api/gacha/draw' && method === 'POST') return draw(request, env, uid);
+
+    // 玩家背包
+    if (pathname === '/api/inventory' && method === 'GET') return reply(await getInventory(env, uid));
+    if (pathname === '/api/inventory/export' && method === 'GET') return exportInventory(request, env, uid);
+    const invDel = pathname.match(/^\/api\/inventory\/(\d+)$/);
+    if (invDel && method === 'DELETE') return deleteInventory(env, uid, invDel[1]);
 
     // 管理端接口（公开）
     if (pathname === '/api/admin/status' && method === 'GET') return adminStatus(env);
@@ -1169,7 +662,23 @@ async function route(request, env) {
       if (pathname === '/api/admin/pools' && method === 'POST') return adminSavePool(request, env);
       const toggle = pathname.match(/^\/api\/admin\/pools\/([^/]+)\/toggle$/);
       if (toggle && method === 'POST') return adminTogglePool(env, toggle[1]);
+      const poolDel = pathname.match(/^\/api\/admin\/pools\/([^/]+)$/);
+      if (poolDel && method === 'DELETE') return adminDeletePool(env, decodeURIComponent(poolDel[1]));
       if (pathname === '/api/admin/draws' && method === 'GET') return adminDraws(env, searchParams.get('limit'));
+
+      if (pathname === '/api/admin/characters' && method === 'GET') return adminCharacters(env, searchParams.get('poolId'));
+      if (pathname === '/api/admin/characters' && method === 'POST') return adminSaveCharacter(request, env);
+      if (pathname === '/api/admin/characters/import' && method === 'POST') return adminImportCharacters(request, env);
+      const charDel = pathname.match(/^\/api\/admin\/characters\/(\d+)$/);
+      if (charDel && method === 'DELETE') return adminDeleteCharacter(env, charDel[1]);
+      if (pathname === '/api/admin/ai-prompt' && method === 'GET') return reply({ prompt: AI_PROMPT });
+
+      if (pathname === '/api/admin/test-stones' && method === 'POST') return adminGrantStones(request, env, admin);
+      if (pathname === '/api/admin/inventory' && method === 'GET') return adminInventory(env, searchParams.get('uid'));
+      const adminInvDel = pathname.match(/^\/api\/admin\/inventory\/(\d+)$/);
+      if (adminInvDel && method === 'DELETE') return adminDeleteInventory(env, adminInvDel[1]);
+      if (pathname === '/api/admin/export' && method === 'GET') return adminExport(request, env);
+
       if (pathname === '/api/admin/password' && method === 'POST') return changeAdminPassword(request, env, admin);
       if (pathname === '/api/admin/account' && method === 'DELETE') return adminDeleteSelf(request, env, admin);
       return fail('接口不存在', 404);
@@ -1182,6 +691,7 @@ async function route(request, env) {
   if (pathname === '/favicon.ico') return new Response(null, { status: 204 });
   return new Response('Not found', { status: 404 });
 }
+
 
 export default {
   async fetch(request, env) {

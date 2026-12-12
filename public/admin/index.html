@@ -32,6 +32,14 @@ th{color:#5b6b88;font-weight:600}
 .pool-item.off{opacity:.6}
 .tag{font-size:11px;background:#e8f0ff;color:#1a73e8;border-radius:999px;padding:2px 8px;margin-left:8px}
 .tag.gold{background:#fff3d6;color:#9a6a00}
+.subtle{font-size:12px;color:#8a97ad;font-weight:400}
+.prompt-box{background:#0f1c33;color:#cfe4ff;border-radius:10px;padding:12px;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:150px;overflow:auto;font-family:ui-monospace,monospace}
+.chip{display:inline-block;font-size:11px;border-radius:6px;padding:2px 7px;margin:1px;background:#eef3fc;color:#42557a}
+.chip.up{background:#ffe3ef;color:#b02060}
+.chip.off{background:#eee;color:#999;text-decoration:line-through}
+.char-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #eef1f7;padding:6px 2px;font-size:12px;flex-wrap:wrap}
+.char-row .grow{flex:1;min-width:120px}
+.char-row input,.char-row select{width:auto;padding:5px 7px}
 @media(max-width:700px){.grid,.grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.g2{grid-template-columns:1fr}}
 </style>
 </head>
@@ -66,6 +74,54 @@ th{color:#5b6b88;font-weight:600}
     <h2>最近抽卡流水</h2>
     <div class="bar"><button class="ghost" onclick="loadDraws()">刷新</button></div>
     <table><thead><tr><th>ID</th><th>玩家</th><th>卡池</th><th>星级</th><th>角色</th><th>UP</th><th>时间</th></tr></thead><tbody id="draws"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>角色管理 <span class="subtle">所有卡池、所有星级的角色都由这里定义；某池未定义的星级会回退到全局角色</span></h2>
+    <div class="grid g2">
+      <div><label>查看卡池角色</label><select id="charPool" onchange="loadCharacters()"><option value="all">全部</option><option value="global">全局(global)</option></select></div>
+      <div style="display:flex;align-items:flex-end"><button class="ghost" onclick="loadCharacters()">刷新角色</button></div>
+    </div>
+    <div id="charList" style="margin-top:12px"></div>
+    <div class="grid g3" style="margin-top:12px;border-top:1px dashed #dbe3f0;padding-top:12px">
+      <div><label>新增角色名</label><input id="ncName" placeholder="例如 星野"></div>
+      <div><label>星级</label><select id="ncStar"><option value="4">4★</option><option value="3">3★</option><option value="2">2★</option><option value="1">1★</option></select></div>
+      <div><label>所属卡池ID</label><input id="ncPool" value="global" placeholder="global 或 normal/archive"></div>
+    </div>
+    <div class="bar"><label style="display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" id="ncUp" style="width:auto"> 设为UP</label><button class="primary" onclick="addCharacter()">＋ 添加角色</button></div>
+
+    <div style="margin-top:16px;border-top:1px dashed #dbe3f0;padding-top:14px">
+      <h3 style="font-size:13px;margin:0 0 8px">批量导入（粘贴 AI 生成的 JSON）</h3>
+      <label>导入到卡池ID</label><input id="impPool" value="global" placeholder="global 或具体卡池ID">
+      <label style="margin-top:8px">角色 JSON 数组</label>
+      <textarea id="impJson" style="min-height:90px" placeholder='[{"name":"星野","star":4,"is_up":1,"pool_id":"global"}]'></textarea>
+      <div class="bar"><button class="primary" onclick="importCharacters()">导入角色</button><button class="ghost" onclick="copyPrompt()">复制 AI 提示词</button></div>
+      <p class="subtle" style="margin:10px 0 6px">把下面这段提示词发给 AI，让它生成角色 JSON，再粘贴到上面的输入框导入：</p>
+      <div class="prompt-box" id="aiPrompt">加载中…</div>
+      <div class="bar"><button class="ghost" onclick="exportData('characters','json')">导出角色 JSON</button><button class="ghost" onclick="exportData('characters','txt')">导出角色 TXT</button></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>测试额度 <span class="subtle">每次领取不超过 48000 石头，可重复领取；发放到管理员当前 IP 对应的玩家</span></h2>
+    <div class="grid g2">
+      <div><label>本次领取数量（1 - 48000）</label><input id="testAmt" type="number" value="48000" min="1" max="48000"></div>
+      <div><label>目标玩家 UID（留空=当前IP玩家）</label><input id="testUid" placeholder="可选"></div>
+    </div>
+    <div class="bar"><button class="primary" onclick="grantStones()">领取测试额度</button></div>
+  </section>
+
+  <section class="card">
+    <h2>背包管理 <span class="subtle">抽到的角色进入玩家背包；删除卡池不会删除背包中的角色</span></h2>
+    <div class="grid g2">
+      <div><label>查看玩家 UID（留空=全部）</label><input id="bagUid" placeholder="可选"></div>
+      <div style="display:flex;align-items:flex-end;gap:8px"><button class="ghost" onclick="loadAdminInventory()">刷新背包</button></div>
+    </div>
+    <div id="adminBag" style="margin-top:12px;max-height:320px;overflow:auto"></div>
+    <div class="bar">
+      <button class="ghost" onclick="exportData('inventory','json')">导出背包 JSON</button>
+      <button class="ghost" onclick="exportData('inventory','txt')">导出背包 TXT</button>
+    </div>
   </section>
 
   <section class="card">
@@ -132,7 +188,7 @@ async function submitAuth(){
   }
 }
 function showAuthErr(m){ const e=$('#loginErr'); e.style.display='block'; e.textContent=m; }
-function enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadPools(),loadDraws()]); }
+function enterMain(name){ $('#who').textContent=name; $('#login').style.display='none'; $('#main').style.display='block'; Promise.all([loadPools(),loadDraws(),loadCharacters(),loadAdminInventory(),loadAiPrompt(),loadPoolsIntoSelector()]); }
 async function deleteAccount(){
   const pw=$('#delPass').value;
   if(!pw) return msg('请输入当前密码');
@@ -211,6 +267,106 @@ async function loadDraws(){
   const d=await api('/api/admin/draws?limit=100');
   $('#draws').innerHTML=d.draws.map(r=>`<tr><td>${r.id}</td><td>${esc(r.nickname||r.uid.slice(0,8))}</td><td>${esc(r.pool_id)}</td><td>${r.star}★</td><td>${esc(r.char_name)}</td><td>${r.is_up?'UP':'-'}</td><td>${new Date(r.created_at+8*3600000).toISOString().slice(0,19).replace('T',' ')}</td></tr>`).join('')||'<tr><td colspan="7">暂无记录</td></tr>';
 }
+/* ---- 角色管理 ---- */
+async function loadPoolsIntoSelector(){
+  try{
+    const d=await api('/api/admin/pools');
+    const sel=$('#charPool');
+    const pools=d.pools.map(p=>p.id).filter((v,i,a)=>a.indexOf(v)===i);
+    sel.innerHTML='<option value="all">全部</option><option value="global">全局(global)</option>'+
+      pools.map(id=>`<option value="${esc(id)}">${esc(id)}</option>`).join('');
+  }catch(_){}
+}
+async function loadCharacters(){
+  const pool=$('#charPool').value||'all';
+  try{
+    const d=await api('/api/admin/characters?poolId='+encodeURIComponent(pool));
+    const list=d.characters||[];
+    $('#charList').innerHTML=list.map(c=>
+      `<div class="char-row">
+        <span class="grow">${'★'.repeat(c.star)} <b>${esc(c.name)}</b> ${c.is_up?'<span class="chip up">UP</span>':''} <span class="chip">${esc(c.pool_id)}</span>${c.enabled?'':'<span class="chip off">停用</span>'}</span>
+        <button class="ghost" onclick="toggleChar(${c.id},${c.enabled?0:1})">${c.enabled?'停用':'启用'}</button>
+        <button class="danger" onclick="delCharacter(${c.id})">删除</button>
+      </div>`).join('')||'<div class="subtle">该卡池暂无角色</div>';
+  }catch(e){ msg(e.message); }
+}
+async function addCharacter(){
+  const name=$('#ncName').value.trim();
+  if(!name) return msg('请输入角色名');
+  try{
+    await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
+      name, star:Number($('#ncStar').value), pool_id:$('#ncPool').value.trim()||'global', is_up:$('#ncUp').checked
+    })});
+    $('#ncName').value=''; msg('已添加角色',true); await loadCharacters();
+  }catch(e){ msg(e.message); }
+}
+async function toggleChar(id,enabled){
+  try{
+    const d=await api('/api/admin/characters');
+    const c=(d.characters||[]).find(x=>x.id===id);
+    if(!c) return;
+    await api('/api/admin/characters',{method:'POST',body:JSON.stringify({
+      id:c.id,name:c.name,star:c.star,pool_id:c.pool_id,is_up:!!c.is_up,enabled:!!enabled
+    })});
+    await loadCharacters();
+  }catch(e){ msg(e.message); }
+}
+async function delCharacter(id){
+  if(!confirm('确定删除该角色？')) return;
+  try{ await api('/api/admin/characters/'+id,{method:'DELETE',body:'{}'}); msg('已删除',true); await loadCharacters(); }
+  catch(e){ msg(e.message); }
+}
+async function importCharacters(){
+  const poolId=$('#impPool').value.trim()||'global';
+  const text=$('#impJson').value.trim();
+  if(!text) return msg('请粘贴角色 JSON');
+  try{
+    const d=await api('/api/admin/characters/import',{method:'POST',body:JSON.stringify({pool_id:poolId,items:text})});
+    msg('成功导入 '+d.imported+' 名角色',true); $('#impJson').value=''; await loadCharacters();
+  }catch(e){ msg(e.message); }
+}
+async function loadAiPrompt(){
+  try{ const d=await api('/api/admin/ai-prompt'); $('#aiPrompt').textContent=d.prompt; }catch(e){ $('#aiPrompt').textContent='加载失败'; }
+}
+async function copyPrompt(){
+  const t=$('#aiPrompt').textContent;
+  try{ await navigator.clipboard.writeText(t); msg('提示词已复制',true); }
+  catch(_){ msg('复制失败，请手动选择复制'); }
+}
+/* ---- 测试额度 ---- */
+async function grantStones(){
+  const amount=Number($('#testAmt').value);
+  const uid=$('#testUid').value.trim();
+  if(!amount||amount<1) return msg('请输入有效额度');
+  if(amount>48000) return msg('每次领取不能超过 48000 石头');
+  try{
+    const d=await api('/api/admin/test-stones',{method:'POST',body:JSON.stringify({amount,uid})});
+    msg(`已发放 ${d.amount} 石头给玩家 ${d.uid.slice(0,8)}`,true);
+  }catch(e){ msg(e.message); }
+}
+/* ---- 背包管理 & 导出 ---- */
+async function loadAdminInventory(){
+  const uid=$('#bagUid').value.trim();
+  try{
+    const d=await api('/api/admin/inventory'+(uid?'?uid='+encodeURIComponent(uid):''));
+    const items=d.items||[];
+    $('#adminBag').innerHTML=items.map(r=>
+      `<div class="char-row"><span class="grow">${'★'.repeat(r.star)} <b>${esc(r.name)}</b> ${r.is_up?'<span class="chip up">UP</span>':''} <span class="chip">uid:${esc(String(r.uid).slice(0,8))}</span> <span class="chip">${esc(r.pool_name||r.pool_id)}</span></span><button class="danger" onclick="delAdminBag(${r.id})">删除</button></div>`
+    ).join('')||'<div class="subtle">暂无背包记录</div>';
+  }catch(e){ msg(e.message); }
+}
+async function delAdminBag(id){
+  if(!confirm('确定删除这张背包卡？')) return;
+  try{ await api('/api/admin/inventory/'+id,{method:'DELETE',body:'{}'}); await loadAdminInventory(); msg('已删除',true); }
+  catch(e){ msg(e.message); }
+}
+function exportData(type,fmt){
+  const a=document.createElement('a');
+  a.href='/api/admin/export?type='+type+'&format='+fmt;
+  a.download=''; document.body.appendChild(a); a.click(); a.remove();
+  toastMsg&&toastMsg('已导出 '+type+' '+fmt.toUpperCase());
+}
+function toastMsg(t){ msg(t,true); }
 async function changePw(){
   try{
     await api('/api/admin/password',{method:'POST',body:JSON.stringify({oldPassword:$('#oldPw').value,newPassword:$('#newPw').value})});

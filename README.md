@@ -39,13 +39,17 @@ PORT=3000 node server.mjs
 2. 名称填 `ba-recruit-db`，区域随意，点创建。
 3. 创建后进入数据库详情页，切到 **Console / 查询**（Execute query）标签。
 
-### 2. 建表并写入种子数据
+### 2. 建表并写入种子数据（通常可跳过）
 
-打开本仓库 `dashboard/init.sql`，把**全部内容**复制粘贴到 D1 的查询框，点 **Execute / Run** 执行。
+**现在 Worker 会自动建表**：把 `dashboard/worker.js` 部署并绑定 D1 后，第一次访问网站时，Worker 会检测数据库，若为空就自动建好全部表和种子数据（普通/档案两个卡池、16 个角色、占位管理员）。**所以你一般不需要手动执行任何 SQL**，直接跳到第 3 步即可。已验证：空数据库首次请求后自动建 8 张表，中文卡池名/UP 正常显示。
 
-执行成功后应看到 `users`、`user_pity`、`pools`、`characters`、`draw_logs`、`admins`、`admin_sessions` 等表，以及 2 个种子卡池、1 个管理员账号。
+只有当你想**手动预置**数据库时，才需要下面的步骤：打开 `dashboard/init.sql`，把全部内容粘贴到 D1 查询框，点 Execute。`init.sql` 是纯 ASCII（中文以 `CAST(X'…' AS TEXT)` 十六进制写入，查询结果仍是中文），且以 `CREATE TABLE` 开头、无注释，SQL 可重复执行不会重复写入。
 
-> SQL 可以重复执行（都用了 `IF NOT EXISTS` / `INSERT OR IGNORE`），不会重复写入。
+**如果手动执行时提示 `No SQL statements detected.` 或 `near "": syntax error at offset 0`**：这两个错误都是**粘贴带进了不可见字符**（零宽空格 U+200B / BOM），或光标停在空白处导致 D1 没读到语句——不是 SQL 本身的问题（文件已验证干净且可执行）。最省事的解法就是**跳过手动执行**：Worker 会自动建表。若坚持手动执行，请：
+
+1. 确认粘贴位置是 **D1 数据库 → Console / 查询（Execute query）**，不是 Worker 代码框。
+2. 粘贴后全选（`Ctrl/Cmd + A`）删除，改用**键盘重新输入**第一行 `CREATE TABLE`，或用 `dashboard/init-en.sql`（最朴素写法，无中文/CAST/注释，角色名与卡池名为英文，界面文案仍是中文）。
+3. 注意：从聊天窗口/网页复制的文本可能含不可见字符，尽量从 zip 里直接用文本编辑器打开复制。
 
 ### 3. 新建 Worker 并粘贴代码
 
@@ -152,16 +156,28 @@ ba-recruit-cf/
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/public/pools` | 当期卡池列表（公开，只返回 enabled=1 且在时间窗内的池） |
-| GET | `/api/me` | 玩家资料（stones / pity / 签到 / 点数） |
+| GET | `/api/me` | 玩家资料（stones / pity / 签到 / 点数），身份由 IP 派生 |
 | POST | `/api/auth/signin` | 每日签到 +24000，可同时改昵称 |
-| POST | `/api/gacha/draw` | 抽卡 `{poolId, count:1\|10}`，服务端计算并返回结果 |
+| POST | `/api/gacha/draw` | 抽卡 `{poolId, count:1\|10}`，服务端计算并返回结果，抽到的角色进背包 |
+| GET | `/api/inventory` | 我的背包（角色快照、来源卡池） |
+| DELETE | `/api/inventory/:id` | 删除背包中某个角色 |
+| GET | `/api/inventory/export?format=txt\|json` | 导出我的背包 |
 | POST | `/api/admin/login` | 管理端登录 |
+| POST | `/api/admin/register` | 首次注册管理员（全站仅一个） |
 | POST | `/api/admin/logout` | 退出登录 |
 | GET | `/api/admin/session` | 会话校验 |
-| GET | `/api/admin/pools` | 全部卡池（含停用） |
-| POST | `/api/admin/pools` | 新增/更新卡池，概率填 `0.300%` 形式 |
+| GET/POST | `/api/admin/pools` | 卡池列表 / 新增更新 |
 | POST | `/api/admin/pools/:id/toggle` | 启用/停用卡池 |
+| DELETE | `/api/admin/pools/:id` | 删除卡池（不影响背包角色） |
 | GET | `/api/admin/draws?limit=100` | 抽卡流水 |
+| GET/POST | `/api/admin/characters?poolId=` | 角色列表 / 新增更新（所有池所有星级） |
+| DELETE | `/api/admin/characters/:id` | 删除角色 |
+| POST | `/api/admin/characters/import` | 批量导入角色（JSON 数组） |
+| GET | `/api/admin/ai-prompt` | 供 AI 生成角色 JSON 的提示词 |
+| POST | `/api/admin/test-stones` | 领取测试额度 `{amount, uid?}`，单次上限 48000 |
+| GET | `/api/admin/inventory?uid=` | 背包管理（全部或指定玩家） |
+| DELETE | `/api/admin/inventory/:id` | 管理端删除背包角色 |
+| GET | `/api/admin/export?type=characters\|inventory&format=json\|txt` | 导出角色/背包 |
 | POST | `/api/admin/password` | 修改管理员密码 |
 
 ## 五、关键规则
@@ -170,7 +186,12 @@ ba-recruit-cf/
 - 概率由服务端按 ppm 存储并格式化后下发，前端只显示。
 - 普通/档案 pity 各自独立，切换卡池不重置、不互相影响。
 - 抽卡结果、石头、签到日期、流水都写进 D1，前端 localStorage 不保存这些数据。
-- 玩家身份用匿名 HttpOnly Cookie（`ba_uid`），无需注册。
+- **玩家身份由 IP 派生**（`CF-Connecting-IP` → SHA-256 → uid），石头/背包按 IP 保存：同一 IP 始终是同一个玩家，无需注册或 Cookie。
+- **角色自定义**：管理端可为每个卡池定义 1–4★ 全部角色（`pool_id=global` 表示全局）；某卡池未定义某星级时，回退到全局同星级角色。抽卡概率、上限、UP 均不受影响。
+- **背包**：每次抽卡的角色写入 `inventory` 表并保存角色名/星级/来源卡池快照；玩家可删除自己的、管理端可删除任意；**删除卡池不会删除背包中的角色**。背包可导出 TXT/JSON。
+- **测试额度**：管理端每次最多领取 48000 石头（超过自动截断），可重复领取，有 `stone_grants` 审计表记录；发放到管理员当前 IP 玩家或指定 UID。
+- **AI 生成角色**：管理端「角色管理」区显示一段可复制提示词，发给 AI 后把返回的 JSON 粘贴到批量导入框即可批量建角色。
+- 管理员账号仍为注册制、全站仅一个，账号/密码逻辑未改动。
 
 ## 六、兼容性说明
 
