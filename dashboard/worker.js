@@ -831,10 +831,10 @@ const FESTIVAL_SEED_SQL = [
   "INSERT OR IGNORE INTO pools (id, name, type, enabled, start_at, end_at, r4, r3, r2, up_rate, ups, note, created_at, updated_at) VALUES\n  ('festival', CAST(X'E591A8E5B9B4E5BA86E68B9BE58B9F' AS TEXT), 'festival', 1, 0, 4102444800000, 12000, 40000, 370000, 800000,\n   CAST(X'5B7B226E616D65223A22E6989FE9878EC2B7E591A8E5B9B4222C2273746172223A347D2C7B226E616D65223A22E799BDE5AD90C2B7E591A8E5B9B4222C2273746172223A347D5D' AS TEXT), CAST(X'E2988534E6A682E78E87E7BFBBE5808D28312E322529C2B7E58F8C5550E58FAFE98089E4B880E4BABAE5AE9AE59091E68F90E58D87C2B7313030E68ABDE5BF85E587BAE5BDA9C2B7323030E68ABDE5A4A9E4BA95' AS TEXT), 0, 0);"
 ];
 
-let _schemaReady = null;
+let _schemaDone = false;
 async function ensureSchema(env) {
-  if (_schemaReady) return _schemaReady;
-  _schemaReady = (async () => {
+  if (_schemaDone) return;
+  await (async () => {
     // 每条 DDL 独立执行，避免某条在老库上失败导致整段迁移中断
     for (const s of CORE_DDL) {
       try { await env.DB.prepare(s).run(); } catch (_) {}
@@ -888,8 +888,8 @@ async function ensureSchema(env) {
       }
       try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('data_reset_tag',?)").bind(DATA_RESET_TAG).run(); } catch (_) {}
     }
-  })().catch(e => { _schemaReady = null; throw e; });
-  return _schemaReady;
+  })();
+  _schemaDone = true;
 }
 
 /* ================= 路由 ================= */
