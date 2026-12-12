@@ -361,6 +361,10 @@ async function adminDeleteCharacter(env, id) {
   await env.DB.prepare('DELETE FROM characters WHERE id=?').bind(Number(id) || 0).run();
   return reply({ ok: true });
 }
+async function adminClearCharacters(env) {
+  const info = await env.DB.prepare('DELETE FROM characters').run();
+  return reply({ ok: true, deleted: Number(info?.changes) || 0 });
+}
 async function adminImportCharacters(request, env) {
   const b = await bodyOf(request);
   const poolId = String(b.pool_id || 'global').trim().slice(0, 60) || 'global';
@@ -466,9 +470,20 @@ async function ensureSchema(env) {
     // 迁移：老库 characters 表没有 pool_id 列，必须先补列再建索引
     try { await env.DB.prepare("ALTER TABLE characters ADD COLUMN pool_id TEXT NOT NULL DEFAULT 'global'").run(); } catch (_) {}
     try { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star)').run(); } catch (_) {}
-    // 种子数据同样逐条容错，避免单条失败中断
-    for (const s of SEED_SQL) {
-      try { await env.DB.prepare(s).run(); } catch (_) {}
+    // 种子只写一次：用 app_meta 记录，避免管理员清空角色后 Worker 重启又把默认角色灌回来
+    try { await env.DB.prepare('CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)').run(); } catch (_) {}
+    let seeded = false;
+    try { seeded = !!(await env.DB.prepare("SELECT v FROM app_meta WHERE k='characters_seeded'").first()); } catch (_) {}
+    if (!seeded) {
+      // 已有角色（老库升级）则不灌种子，只打标记；空库才灌默认角色
+      let hasChars = 0;
+      try { const row = await env.DB.prepare('SELECT COUNT(*) c FROM characters').first(); hasChars = Number(row?.c) || 0; } catch (_) {}
+      if (!hasChars) {
+        for (const s of SEED_SQL) {
+          try { await env.DB.prepare(s).run(); } catch (_) {}
+        }
+      }
+      try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('characters_seeded','1')").run(); } catch (_) {}
     }
   })().catch(e => { _schemaReady = null; throw e; });
   return _schemaReady;
@@ -533,6 +548,7 @@ async function route(request, env) {
       if (pathname === '/api/admin/characters' && method === 'GET') return adminCharacters(env, searchParams.get('poolId'));
       if (pathname === '/api/admin/characters' && method === 'POST') return adminSaveCharacter(request, env);
       if (pathname === '/api/admin/characters/import' && method === 'POST') return adminImportCharacters(request, env);
+      if (pathname === '/api/admin/characters/all' && method === 'DELETE') return adminClearCharacters(env);
       const charDel = pathname.match(/^\/api\/admin\/characters\/(\d+)$/);
       if (charDel && method === 'DELETE') return adminDeleteCharacter(env, charDel[1]);
       if (pathname === '/api/admin/ai-prompt' && method === 'GET') return reply({ prompt: AI_PROMPT });

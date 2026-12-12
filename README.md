@@ -173,9 +173,10 @@ ba-recruit-cf/
 | DELETE | `/api/admin/pools/:id` | 删除卡池（不影响背包角色） |
 | GET | `/api/admin/draws?limit=100` | 抽卡流水 |
 | GET/POST | `/api/admin/characters?poolId=` | 角色列表 / 新增更新（所有池所有星级） |
-| DELETE | `/api/admin/characters/:id` | 删除角色 |
-| POST | `/api/admin/characters/import` | 批量导入角色（JSON 数组） |
-| GET | `/api/admin/ai-prompt` | 供 AI 生成角色 JSON 的提示词 |
+| DELETE | `/api/admin/characters/:id` | 单选删除角色 |
+| DELETE | `/api/admin/characters/all` | 一键清空全部角色（所有池、所有星级） |
+| POST | `/api/admin/characters/import` | 一键导入角色（特殊格式 JSON 数组） |
+| GET | `/api/admin/ai-prompt` | 特殊格式提示词（供 AI 生成角色 JSON，管理端可一键复制） |
 | POST | `/api/admin/test-stones` | 领取测试额度 `{amount, uid?}`，单次上限 48000 |
 | GET | `/api/admin/inventory?uid=` | 背包管理（全部或指定玩家） |
 | DELETE | `/api/admin/inventory/:id` | 管理端删除背包角色 |
@@ -192,7 +193,8 @@ ba-recruit-cf/
 - **角色自定义**：管理端可为每个卡池定义 1–4★ 全部角色（`pool_id=global` 表示全局）；某卡池未定义某星级时，回退到全局同星级角色。抽卡概率、上限、UP 均不受影响。
 - **背包**：每次抽卡的角色写入 `inventory` 表并保存角色名/星级/来源卡池快照；玩家可删除自己的、管理端可删除任意；**删除卡池不会删除背包中的角色**。背包可导出 TXT/JSON。
 - **测试额度**：管理端每次最多领取 48000 石头（超过自动截断），可重复领取，有 `stone_grants` 审计表记录；发放到管理员当前 IP 玩家或指定 UID。
-- **AI 生成角色**：管理端「角色管理」区显示一段可复制提示词，发给 AI 后把返回的 JSON 粘贴到批量导入框即可批量建角色。
+- **角色删除**：管理端支持单选删除（单个角色）和一键清空全部角色（带二次确认）。清空后不会因 Worker 重启而自动恢复默认角色（种子只写一次）。
+- **一键导入（特殊格式）**：提示词在管理端「角色管理」区直接显示并可一键复制；发给 AI 生成特殊格式 JSON 数组后，粘贴到导入框点「一键导入角色」即可。格式为 `[{"name":"星野","star":4,"is_up":1,"pool_id":"global"}]`，其中 `pool_id` 可省略（省略时用输入框填写的卡池ID）。
 - 管理员账号仍为注册制、全站仅一个，账号/密码逻辑未改动。
 
 ## 六、兼容性说明

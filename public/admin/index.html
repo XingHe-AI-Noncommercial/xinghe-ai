@@ -88,16 +88,17 @@ th{color:#5b6b88;font-weight:600}
       <div><label>星级</label><select id="ncStar"><option value="4">4★</option><option value="3">3★</option><option value="2">2★</option><option value="1">1★</option></select></div>
       <div><label>所属卡池ID</label><input id="ncPool" value="global" placeholder="global 或 normal/archive"></div>
     </div>
-    <div class="bar"><label style="display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" id="ncUp" style="width:auto"> 设为UP</label><button class="primary" onclick="addCharacter()">＋ 添加角色</button></div>
+    <div class="bar"><label style="display:flex;align-items:center;gap:5px;margin:0"><input type="checkbox" id="ncUp" style="width:auto"> 设为UP</label><button class="primary" onclick="addCharacter()">＋ 添加角色</button><button class="danger" onclick="clearAllCharacters()">一键清空全部角色</button></div>
 
     <div style="margin-top:16px;border-top:1px dashed #dbe3f0;padding-top:14px">
-      <h3 style="font-size:13px;margin:0 0 8px">批量导入（粘贴 AI 生成的 JSON）</h3>
-      <label>导入到卡池ID</label><input id="impPool" value="global" placeholder="global 或具体卡池ID">
-      <label style="margin-top:8px">角色 JSON 数组</label>
+      <h3 style="font-size:13px;margin:0 0 8px">一键导入（特殊格式 JSON）</h3>
+      <label>导入到卡池ID（角色 JSON 里未写 pool_id 时统一用这个）</label><input id="impPool" value="global" placeholder="global 或具体卡池ID">
+      <label style="margin-top:8px">角色 JSON 数组（一键导入）</label>
       <textarea id="impJson" style="min-height:90px" placeholder='[{"name":"星野","star":4,"is_up":1,"pool_id":"global"}]'></textarea>
-      <div class="bar"><button class="primary" onclick="importCharacters()">导入角色</button><button class="ghost" onclick="copyPrompt()">复制 AI 提示词</button></div>
-      <p class="subtle" style="margin:10px 0 6px">把下面这段提示词发给 AI，让它生成角色 JSON，再粘贴到上面的输入框导入：</p>
+      <div class="bar"><button class="primary" onclick="importCharacters()">一键导入角色</button><button class="ghost" onclick="copyPrompt()">复制特殊格式提示词</button></div>
+      <p class="subtle" style="margin:10px 0 6px">特殊格式：JSON 数组，每个角色含 <b>name</b>（名字）、<b>star</b>（1/2/3/4）、<b>is_up</b>（0/1）、<b>pool_id</b>（global 或卡池ID，可省略）。把下面这段提示词复制发给 AI，让它按此格式生成，再把返回的 JSON 一键导入：</p>
       <div class="prompt-box" id="aiPrompt">加载中…</div>
+      <div class="bar"><button class="ghost" onclick="copyPrompt()">复制提示词</button></div>
       <div class="bar"><button class="ghost" onclick="exportData('characters','json')">导出角色 JSON</button><button class="ghost" onclick="exportData('characters','txt')">导出角色 TXT</button></div>
     </div>
   </section>
@@ -315,6 +316,14 @@ async function delCharacter(id){
   if(!confirm('确定删除该角色？')) return;
   try{ await api('/api/admin/characters/'+id,{method:'DELETE',body:'{}'}); msg('已删除',true); await loadCharacters(); }
   catch(e){ msg(e.message); }
+}
+async function clearAllCharacters(){
+  if(!confirm('警告：将删除所有卡池、所有星级的全部角色，不可恢复。确定继续？')) return;
+  if(!confirm('请再次确认：真的要清空全部角色吗？清空后需要重新导入或手动添加。')) return;
+  try{
+    const d=await api('/api/admin/characters/all',{method:'DELETE',body:'{}'});
+    msg('已清空全部角色（共 '+d.deleted+' 名）',true); await loadCharacters();
+  }catch(e){ msg(e.message); }
 }
 async function importCharacters(){
   const poolId=$('#impPool').value.trim()||'global';
