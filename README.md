@@ -2,9 +2,11 @@
 
 蔚蓝档案风格的抽卡招募系统。后端全部运行在 Cloudflare Workers，数据存在 D1，前端页面内联在 Worker 里。
 
+> **开源许可证：MIT** —— 本项目遵循 [MIT License](./LICENSE)，可自由使用、修改、分发，需保留版权与许可证声明。详见仓库根目录 `LICENSE` 文件。
+
 - 服务端负责：概率计算、扣石头、签到、pity、卡池过滤、抽卡流水
 - 前端只显示服务端下发的概率字符串（如 `0.300%`），不参与任何计算
-- 第 100 抽必出彩后按 `up_rate` 升 4★；十连最差为九白一蓝；普通/档案 pity 独立
+- 每 200 抽必出蓝转彩（5★）；连续 100 抽未出 UP 触发 UP 硬保底；十连最差为九白一蓝；普通/档案 pity 独立
 
 本 README 以**纯网页开发（Cloudflare Dashboard）**为主——不需要本地终端、不需要 npm、不需要 GitHub。文末附本地命令行方式与 WorkBuddy 体验版说明。
 
@@ -245,3 +247,33 @@ ba-recruit-cf/
 ## 六、兼容性说明
 
 Worker 使用 ES module 语法 `export default { async fetch(request, env) {} }`，只调用 Web APIs（fetch、Web Crypto、Response），不使用 Node.js 内置模块；`compatibility_date = 2026-12-11`，无需 `nodejs_compat`。D1 使用 `env.DB.prepare(sql).bind(...).all()/.run()/.batch()`，均为当前 Workers 绑定 API。Cloudflare Dashboard 的 Quick Edit 基于 VS Code for Web，支持多模块与即时 Edge 预览；本项目的单文件版不需要多模块即可运行。
+
+## 七、许可证
+
+本项目遵循 **MIT 开源协议**（MIT License），完整许可证文本见仓库根目录 [`LICENSE`](./LICENSE) 文件。
+
+```
+MIT License
+
+Copyright (c) 2026 XingHe-AI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+即：可自由使用、复制、修改、合并、发布、分发、再许可及出售本软件副本，唯一要求是保留上述版权声明与许可证声明；软件按「原样」提供，不作任何担保。
