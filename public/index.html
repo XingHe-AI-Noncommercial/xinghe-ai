@@ -209,15 +209,25 @@ h1.title{font-size:32px;letter-spacing:8px;margin:6px 0 2px;font-weight:800}
 .back{background:linear-gradient(160deg,#e8edf5,#b9c6da);border:2px solid rgba(255,255,255,.85);box-shadow:0 0 16px rgba(235,242,255,.75),inset 0 0 18px rgba(255,255,255,.6)}
 .back::after{content:"✦";font-size:22px;color:rgba(90,110,140,.7)}
 .front{transform:rotateY(180deg);background:#f3f6fc;color:#1b2b48;flex-direction:column;border:2px solid #fff;gap:4px;padding:4px}
+/* 正面按稀有度着色：1白 / 2蓝 / 3紫 / 4红 / 5彩色 */
+.q1 .front{background:linear-gradient(160deg,#ffffff,#e9eef7);border-color:#fff}
+.q2 .front{background:linear-gradient(160deg,#f7fbff,#dcebff);border-color:#a9d0ff}
+.q3 .front{background:linear-gradient(160deg,#fbf7ff,#eadcff);border-color:#cfaeff}
+.q4 .front{background:linear-gradient(160deg,#fff6f7,#ffdfe2);border-color:#ff9aa2}
+.q5 .front{background:linear-gradient(120deg,#fff0f3,#fff7e0,#e6fbf1,#e6f5ff,#f4ecff,#fff0f3);background-size:300% 300%;animation:rainbow 5s linear infinite;border-color:#fff}
 .front .art{flex:1;width:100%;background:rgba(170,185,210,.35);border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#5a6b88;text-align:center;padding:2px}
 .front .nm{font-size:9px;font-weight:800;line-height:1.2;text-align:center}
-.front .st{font-size:8px;letter-spacing:-1px}
+.front .st{font-size:8px;letter-spacing:-1px;text-shadow:0 0 2px rgba(20,35,60,.45),0 1px 0 rgba(255,255,255,.5)}
+/* 1★ 白星在浅色卡面上加细描边，保证可辨认 */
+.q1 .front .st{color:#fff;-webkit-text-stroke:.4px rgba(25,40,65,.62)}
+.q1 .back{background:linear-gradient(160deg,#ffffff,#eef3fb);border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.85)}
 .q2 .back{background:linear-gradient(160deg,#124a9e,#4a9eff);border-color:#a9d0ff;box-shadow:0 0 16px rgba(74,158,255,.85);animation:breatheBlue 1.6s infinite alternate}
 .q3 .back{background:linear-gradient(160deg,#4a2b8f,#a970ff);border-color:#d3b0ff;box-shadow:0 0 18px rgba(169,112,255,.9)}
 .q3 .back::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 12%,rgba(255,255,255,.55) 15%,transparent 18% 40%,rgba(255,255,255,.4) 43%,transparent 46% 70%,rgba(255,255,255,.5) 73%,transparent 76%);animation:spin 3s linear infinite}
-.q4 .back{border-color:#fff;background:linear-gradient(120deg,var(--q4a),var(--q4b),var(--q4c),var(--q4a));background-size:300% 300%;animation:rainbow 3s ease infinite,float 1.8s ease-in-out infinite alternate;box-shadow:0 0 26px rgba(255,120,190,.95)}
-.q5 .back{border-color:#fff8d0;background:linear-gradient(120deg,#ffb300,#fff3b0,#ff8a00,#ffd36e,#ffb300);background-size:300% 300%;animation:rainbow 2.2s ease infinite,float 1.4s ease-in-out infinite alternate;box-shadow:0 0 34px rgba(255,190,60,1),0 0 60px rgba(255,120,0,.6)}
-#showcase.s5 .sc-card{border-color:#fff3b0;box-shadow:0 0 0 3px rgba(255,179,0,.9),0 0 46px rgba(255,190,60,.95)}
+.q4 .back{background:linear-gradient(160deg,#7d0f1c,#ff3b4e,#ff6b6b,#ff3b4e);background-size:220% 220%;border-color:#ffd2d2;animation:rainbow 3s ease infinite,float 1.8s ease-in-out infinite alternate;box-shadow:0 0 26px rgba(255,59,78,.95)}
+.q5 .back{border-color:#fff;background:linear-gradient(120deg,#ff4d6d,#ffb703,#3ddc97,#4cc9f0,#b56cff,#ff4d6d);background-size:300% 300%;animation:rainbow 2.2s ease infinite,float 1.4s ease-in-out infinite alternate;box-shadow:0 0 34px rgba(255,255,255,.95),0 0 62px rgba(180,120,255,.7)}
+#showcase.s5 .sc-card{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.9),0 0 46px rgba(180,120,255,.95),0 0 70px rgba(76,201,240,.6)}
+.rainbow-text{background:linear-gradient(90deg,#ff4d6d,#ffb703,#3ddc97,#4cc9f0,#b56cff,#ff4d6d);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:rainbow 3s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes breathe{to{box-shadow:0 0 26px rgba(169,112,255,1)}}
 @keyframes breatheBlue{to{box-shadow:0 0 26px rgba(74,158,255,1)}}
@@ -440,8 +450,13 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const STARS = {1:'★',2:'★★',3:'★★★',4:'★★★★',5:'★★★★★'};
-// 星级配色：5★ 限定用金橙渐变高亮，区别于 4★ 彩卡
-const STAR_COLOR = ['','#8a97ad','#4a9eff','#a970ff','#ff5fa2','#ffb300'];
+// 星级配色：1★白 / 2★蓝 / 3★紫 / 4★红 / 5★彩色（5★ 用彩虹渐变文字，见 .rainbow-text）
+const STAR_COLOR = ['','#ffffff','#4a9eff','#a970ff','#ff4d4f','#ffffff'];
+// 星级文字：5★ 输出彩虹渐变 span，其余沿用纯色
+function starSpan(star){ return star===5?`<span class="rainbow-text">${STARS[5]}</span>`:(STARS[star]||''); }
+// 非 5★ 使用纯色，5★ 交给渐变类，避免 inline color 覆盖渐变
+function starColorStyle(star){ return star===5?'':'style="color:'+STAR_COLOR[star]+'"'; }
+function starColorValue(star){ return star===5?STAR_COLOR[1]:STAR_COLOR[star]; }
 let pools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null, selectedUp = '';
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1900); }
@@ -478,7 +493,7 @@ async function refreshBag(){
     $('#bagList').innerHTML=bagGroups.map((g,i)=>
       `<div class="bag-item"><div onclick="toggleBagGroup(${i})" style="cursor:pointer;flex:1;min-width:0">`+
       `<div class="n">${esc(g.name)}${g.is_up?' <span style="color:#c2185b">UP</span>':''} <span style="color:#0a9d5a;font-size:11px">×${g.count}</span></div>`+
-      `<div class="m"><span class="star" style="color:${STAR_COLOR[g.star]}">${STARS[g.star]}${g.star===5?' 限定':''}</span> · ${esc(g.pool_name||'')} · <span class="exp-hint">展开 ▾</span></div></div>`+
+      `<div class="m"><span class="star" ${starColorStyle(g.star)}>${starSpan(g.star)}${g.star===5?' 限定':''}</span> · ${esc(g.pool_name||'')} · <span class="exp-hint">展开 ▾</span></div></div>`+
       `<button class="del" onclick="toggleBagGroup(${i})">管理</button></div>`+
       `<div class="bag-detail" id="bgd${i}" hidden></div>`
     ).join('')||'<div style="grid-column:1/-1;text-align:center;color:#7a89a5;padding:30px 0">背包还是空的，去抽卡吧</div>';
@@ -536,7 +551,7 @@ async function signin(){
 }
 
 function upsHtml(p){
-  return (p.ups||[]).slice(0,2).map(u=>`<span class="up s${u.star}"><span class="badge">${u.star}★UP</span>${esc(u.name||'')}</span>`).join('');
+  return (p.ups||[]).slice(0,2).map(u=>`<span class="up s${u.star}"><span class="badge ${Number(u.star)===5?'rainbow-text':''}">${u.star}★UP</span>${esc(u.name||'')}</span>`).join('');
 }
 function activeCard(p){
   const archive = p.type==='archive', fes = p.type==='festival';
@@ -548,7 +563,7 @@ function activeCard(p){
     <div class="pool-desc">${esc(p.note||'')}</div>
     <div class="ups">${upsHtml(p)}</div>
     <div class="remain">⏳ <b data-end="${p.endAt}">${remainText(p.endAt)}</b></div>
-    <div class="rates"><div class="rate">4★ <b>${p.rates.r4}</b></div><div class="rate">3★ <b>${p.rates.r3}</b></div>${p.rates.r5&&p.rates.r5!=='0.000%'?`<div class="rate" style="color:#ffb300">5★限定 <b>${p.rates.r5}</b></div>`:''}</div>
+    <div class="rates"><div class="rate">4★ <b>${p.rates.r4}</b></div><div class="rate">3★ <b>${p.rates.r3}</b></div>${p.rates.r5&&p.rates.r5!=='0.000%'?`<div class="rate"><span class="rainbow-text" style="font-weight:800">5★</span> <b>${p.rates.r5}</b></div>`:''}</div>
     <button class="btn ${archive?'gold':''}" onclick="event.stopPropagation();enter('${p.id}')">进入招募</button></div>`;
 }
 function readyCard(type){
@@ -606,7 +621,7 @@ function renderGacha(){
   const isFes = cur.type==='festival';
   const fesLine = isFes ? `　｜　<b style="color:#ffd97a">周年庆：4★ 概率翻倍</b>` : '';
   const pickLine = cur.selectUp ? `　｜　已定向 UP：<b>${esc(selectedUp||'—')}</b>` : '';
-  const r5Line = (cur.rates.r5&&cur.rates.r5!=='0.000%')?`<br><span style="color:#ffd97a">★5 限定 <b>${cur.rates.r5}</b>　｜　5★ 必为管理员指定的限定角色</span>`:'';
+  const r5Line = (cur.rates.r5&&cur.rates.r5!=='0.000%')?`<br><span class="rainbow-text" style="font-weight:800">★5</span> 限定 <b>${cur.rates.r5}</b>　｜　5★ 必为管理员指定的限定/5★角色` : '';
   $('#infoBox').innerHTML =
     `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}${r5Line}<br>`+
     `第 100 抽必出彩，其中 ${cur.upRate} 升为 4★　｜　200 抽天井　｜　十连保底：至少九白一蓝${pickLine}<br>`+
@@ -694,8 +709,8 @@ function showStarCard(r, idx, total){
     starResolve=resolve;
     $('#ssArt').textContent = r.name;
     $('#ssName').textContent = r.name;
-    $('#ssStars').textContent = STARS[r.star] + (r.star===5?' 限定':(r.isUp?' UP':''));
-    $('#ssStars').style.color = STAR_COLOR[r.star];
+    $('#ssStars').innerHTML = starSpan(r.star) + (r.star===5?' 限定':(r.isUp?' UP':''));
+    $('#ssStars').style.color = starColorValue(r.star);
     $('#ssUp').style.display = r.isUp?'block':'none';
     $('#ssLabel').textContent = r.star===5?'限 定 登 场':'彩 卡 登 场';
     $('#ssCount').textContent = `${r.star===5?'限定':'彩卡'} ${idx} / ${total}`;
@@ -714,8 +729,8 @@ function showShowcase(r, idx, total){
     layer.className='layer s'+r.star;
     $('#scArt').textContent=r.name;
     $('#scName').textContent=r.name;
-    $('#scStars').textContent=STARS[r.star]+(r.isUp?' UP':'');
-    $('#scStars').style.color=STAR_COLOR[r.star];
+    $('#scStars').innerHTML=starSpan(r.star)+(r.isUp?' UP':'');
+    $('#scStars').style.color=starColorValue(r.star);
     $('#scUp').style.display=r.isUp?'block':'none';
     $('#scCount').textContent=`第 ${idx} / ${total} 张`;
     $('#scTip').textContent='点击任意处继续 ▸';
@@ -752,7 +767,7 @@ async function backPhase(result){
   const g=$('#grid'); g.innerHTML='';
   result.forEach((r,i)=>{
     const d=document.createElement('div'); d.className='card q'+r.star; d.style.animationDelay=(i*0.07)+'s';
-    d.innerHTML=`<div class="inner"><div class="face back"></div><div class="face front"><div class="nm">${esc(r.name)}</div><div class="st" style="color:${STAR_COLOR[r.star]}">${STARS[r.star]}${r.star===5?' 限定':(r.isUp?' UP':'')}</div></div></div>`;
+    d.innerHTML=`<div class="inner"><div class="face back"></div><div class="face front"><div class="nm">${esc(r.name)}</div><div class="st" ${starColorStyle(r.star)}>${starSpan(r.star)}${r.star===5?' 限定':(r.isUp?' UP':'')}</div></div></div>`;
     g.appendChild(d);
   });
   show('grid-layer');

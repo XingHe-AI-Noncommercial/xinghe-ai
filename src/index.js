@@ -240,8 +240,8 @@ async function publicLeaderboards(env, uid) {
 async function charactersForPool(env, poolId) {
   const { results: poolChars } = await env.DB.prepare('SELECT name,star,is_up,weight,is_limited FROM characters WHERE enabled=1 AND pool_id=?').bind(poolId).all();
   const { results: globalChars } = await env.DB.prepare("SELECT name,star,is_up,weight,is_limited FROM characters WHERE enabled=1 AND pool_id='global'").all();
-  // 限定角色是全局概念：任意池设为限定的角色都应能作为 5★ 被抽出，不受本池星级覆盖影响
-  const { results: limitedChars } = await env.DB.prepare('SELECT name,star,is_up,weight,is_limited FROM characters WHERE enabled=1 AND is_limited=1').all();
+  // 限定角色是全局概念：任意池设为限定（或直接设为 5★）的角色都应能作为 5★ 被抽出，不受本池星级覆盖影响
+  const { results: limitedChars } = await env.DB.prepare('SELECT name,star,is_up,weight,is_limited FROM characters WHERE enabled=1 AND (is_limited=1 OR star=5)').all();
   const byStar = {};
   for (const c of globalChars) (byStar[c.star] ||= []).push(c);
   const definedStars = new Set(poolChars.map(c => Number(c.star)));
@@ -573,7 +573,32 @@ async function adminSetAnnouncement(request, env) {
 }
 
 /* ================= 管理端：角色自定义（所有池所有星级） ================= */
-const AI_PROMPT = '你是一个卡池角色配置生成器。请只输出一个 JSON 数组，不要输出任何解释文字或 Markdown 代码块。每个元素代表一名角色，字段：name(角色名字符串)、star(星级，只能是1/2/3/4的整数)、is_up(是否UP，只能是0或1)、is_limited(是否限定，只能是0或1，限定角色在抽到时会标注为5★，5★只能从限定角色里按卡池的5★概率抽出)、pool_id(所属卡池ID，global 表示全局角色，或填具体卡池ID如 normal/archive/festival)、weight(抽到该卡的相对权重，正整数，越大越容易抽到，默认100；同星级内按权重比例抽取)。示例：[{"name":"星野","star":4,"is_up":1,"is_limited":0,"pool_id":"archive","weight":100},{"name":"白子","star":3,"is_up":0,"is_limited":0,"pool_id":"global","weight":100},{"name":"限定·雪","star":4,"is_up":0,"is_limited":1,"pool_id":"global","weight":100}]。请根据我随后给出的主题生成 8-20 名角色，覆盖四个星级。';
+// 通用角色配置提示词模板：{{THEME}} 主题、{{COUNT}} 角色数量、{{LIMITED}} 5★限定数量、{{POOL_ID}} 卡池ID
+// 管理端可填入实际值后一键替换并复制，因此模板本身不含具体题材。
+const AI_PROMPT = [
+  '你是一个抽卡游戏的卡池角色配置生成器。请只输出一个 JSON 数组，不要输出任何解释文字、不要用 Markdown 代码块包裹。',
+  '',
+  '本次任务：',
+  '- 主题：{{THEME}}',
+  '- 生成角色数量：{{COUNT}}',
+  '- 其中 5★ 限定角色数量：{{LIMITED}}',
+  '- 所属卡池 ID：{{POOL_ID}}（global 表示全池通用，也可填 normal / archive / festival 或自定义卡池ID）',
+  '',
+  '每个元素的字段：',
+  'name：角色名，字符串',
+  'star：星级，只能是 1 / 2 / 3 / 4 / 5 的整数；5★ 显示为彩色，按卡池的5★概率单独抽取',
+  'is_up：是否 UP，0 或 1',
+  'is_limited：是否限定，0 或 1；填 1 时抽到会标注为 5★ 彩色（star=5 时自动视为限定）',
+  'pool_id：所属卡池 ID',
+  'weight：同星级内的抽取权重，正整数，默认 100，越大越容易抽到，0 表示永不抽到',
+  '',
+  '格式示例（角色请按主题重新创作，不要照抄）：',
+  '[{"name":"角色A","star":5,"is_up":0,"is_limited":1,"pool_id":"{{POOL_ID}}","weight":100},' +
+  '{"name":"角色B","star":4,"is_up":1,"is_limited":0,"pool_id":"{{POOL_ID}}","weight":100},' +
+  '{"name":"角色C","star":3,"is_up":0,"is_limited":0,"pool_id":"{{POOL_ID}}","weight":100}]',
+  '',
+  '请覆盖多个星级并保证 5★ 限定数量符合要求。'
+].join('\n');
 
 async function adminCharacters(env, poolId) {
   let results;
@@ -589,9 +614,10 @@ async function adminSaveCharacter(request, env) {
   const name = String(b.name || '').trim().slice(0, 40);
   const star = Number(b.star);
   const poolId = String(b.pool_id || 'global').trim().slice(0, 60) || 'global';
-  if (!name || ![1, 2, 3, 4].includes(star)) return fail('角色名或星级不合法');
+  if (!name || ![1, 2, 3, 4, 5].includes(star)) return fail('角色名或星级不合法');
   const isUp = b.is_up ? 1 : 0, enabled = b.enabled === undefined ? 1 : (b.enabled ? 1 : 0);
-  const isLimited = b.is_limited ? 1 : 0;
+  // star=5 即 5★（彩色），自动视为限定，进入卡池的 5★ 概率通道
+  const isLimited = (star === 5 || b.is_limited) ? 1 : 0;
   let weight = Number(b.weight);
   if (!Number.isFinite(weight) || weight < 0 || weight > 100000) weight = 100;
   weight = Math.round(weight);
@@ -624,13 +650,13 @@ async function adminImportCharacters(request, env) {
   for (const it of items) {
     const name = String(it?.name || '').trim().slice(0, 40);
     const star = Number(it?.star);
-    if (!name || ![1, 2, 3, 4].includes(star)) continue;
+    if (!name || ![1, 2, 3, 4, 5].includes(star)) continue;
     const pid = String(it?.pool_id || poolId).trim().slice(0, 60) || poolId;
     let weight = Number(it?.weight);
     if (!Number.isFinite(weight) || weight < 0 || weight > 100000) weight = 100;
     weight = Math.round(weight);
     stmts.push(env.DB.prepare('INSERT INTO characters (name,star,is_up,enabled,pool_id,weight,is_limited) VALUES (?,?,?,?,?,?,?)')
-      .bind(name, star, it?.is_up ? 1 : 0, 1, pid, weight, it?.is_limited ? 1 : 0));
+      .bind(name, star, it?.is_up ? 1 : 0, 1, pid, weight, (star === 5 || it?.is_limited) ? 1 : 0));
   }
   if (!stmts.length) return fail('没有有效的角色数据');
   await env.DB.batch(stmts);
@@ -809,6 +835,26 @@ async function ensureSchema(env) {
         }
       }
       try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('festival_restored_v2','1')").run(); } catch (_) {}
+    }
+
+    // ===== 恢复默认三池（普通 / 档案 / 周年庆）=====
+    // 之前的一次性重置把 pools 清空，只补回了周年庆池，普通与档案池一直缺卡池未定。
+    // 这里用独立标记做一次性补种：INSERT OR IGNORE 只补缺失的池，已有配置不覆盖；
+    // 之后管理员若主动删除某个池，不会因重启而复活。
+    let poolsRestored = false;
+    try { poolsRestored = !!(await env.DB.prepare("SELECT v FROM app_meta WHERE k='pools_restored_v3'").first()); } catch (_) {}
+    if (!poolsRestored) {
+      // 只补默认三池；INSERT OR IGNORE 保证已存在的池不被覆盖
+      const DEFAULT_POOLS_SEED = [
+        SEED_SQL.find(s => s.includes('INSERT OR IGNORE INTO pools')),
+        FESTIVAL_SEED_SQL.find(s => s.includes('INSERT OR IGNORE INTO pools'))
+      ].filter(Boolean);
+      for (const s of DEFAULT_POOLS_SEED) {
+        try { await env.DB.prepare(s).run(); } catch (_) {}
+      }
+      // 周年庆默认角色（仅当 60/61 不存在时补，幂等）
+      try { await env.DB.prepare(FESTIVAL_SEED_SQL[0]).run(); } catch (_) {}
+      try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('pools_restored_v3','1')").run(); } catch (_) {}
     }
   })();
   _schemaDone = true;

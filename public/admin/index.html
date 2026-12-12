@@ -93,7 +93,7 @@ th{color:#5b6b88;font-weight:600}
     <p class="subtle" style="margin:10px 0 0">权重 = 抽到该卡的概率比重：<b>同星级内按权重比例抽取</b>，默认 100。设为 0 则永远不会被抽到；调高则更容易抽到。此设置影响所有玩家。</p>
     <div class="grid" style="margin-top:10px;border-top:1px dashed #dbe3f0;padding-top:12px">
       <div><label>新增角色名</label><input id="ncName" placeholder="例如 星野"></div>
-      <div><label>星级</label><select id="ncStar"><option value="4">4★</option><option value="3">3★</option><option value="2">2★</option><option value="1">1★</option></select></div>
+      <div><label>星级</label><select id="ncStar"><option value="5">5★（彩色·限定）</option><option value="4">4★（红）</option><option value="3">3★（紫）</option><option value="2">2★（蓝）</option><option value="1">1★（白）</option></select></div>
       <div><label>所属卡池ID</label><input id="ncPool" value="global" placeholder="global 或 normal/archive"></div>
       <div><label>权重（抽卡概率）</label><input id="ncWeight" type="number" value="100" min="0" max="100000"></div>
     </div>
@@ -105,9 +105,15 @@ th{color:#5b6b88;font-weight:600}
       <label style="margin-top:8px">角色 JSON 数组（一键导入）</label>
       <textarea id="impJson" style="min-height:90px" placeholder='[{"name":"星野","star":4,"is_up":1,"is_limited":0,"pool_id":"global","weight":100}]'></textarea>
       <div class="bar"><button class="primary" onclick="importCharacters()">一键导入角色</button><button class="ghost" onclick="copyPrompt()">复制特殊格式提示词</button></div>
-      <p class="subtle" style="margin:10px 0 6px">特殊格式：JSON 数组，每个角色含 <b>name</b>（名字）、<b>star</b>（1/2/3/4）、<b>is_up</b>（0/1）、<b>is_limited</b>（0/1，限定=抽到显示5★）、<b>pool_id</b>（global 或卡池ID，可省略）、<b>weight</b>（抽卡权重，正整数，可省略默认100）。把下面这段提示词复制发给 AI，让它按此格式生成，再把返回的 JSON 一键导入：</p>
+      <p class="subtle" style="margin:10px 0 6px">特殊格式：JSON 数组，每个角色含 <b>name</b>（名字）、<b>star</b>（1/2/3/4/5，对应白/蓝/紫/红/彩色）、<b>is_up</b>（0/1）、<b>is_limited</b>（0/1，限定或 5★ 抽到显示彩色五星）、<b>pool_id</b>（global 或卡池ID，可省略）、<b>weight</b>（抽卡权重，正整数，可省略默认100）。把下面这段提示词复制发给 AI，让它按此格式生成，再把返回的 JSON 一键导入：</p>
+      <div class="grid g3" style="margin-top:10px">
+        <div><label>主题（替换 {{THEME}}）</label><input id="pTheme" placeholder="例如：学园祭·泳装"></div>
+        <div><label>角色数量（{{COUNT}}）</label><input id="pCount" type="number" value="12" min="1" max="60"></div>
+        <div><label>5★限定数量（{{LIMITED}}）</label><input id="pLimited" type="number" value="1" min="0" max="10"></div>
+      </div>
+      <div style="margin-top:10px"><label>卡池ID（{{POOL_ID}}）</label><input id="pPool" value="global" placeholder="global / normal / archive / festival"></div>
       <div class="prompt-box" id="aiPrompt">加载中…</div>
-      <div class="bar"><button class="ghost" onclick="copyPrompt()">复制提示词</button></div>
+      <div class="bar"><button class="ghost" onclick="copyPrompt()">复制提示词（自动替换变量）</button></div>
       <div class="bar"><button class="ghost" onclick="exportData('characters','json')">导出角色 JSON</button><button class="ghost" onclick="exportData('characters','txt')">导出角色 TXT</button></div>
     </div>
   </section>
@@ -223,6 +229,23 @@ async function logout(){ await api('/api/admin/logout',{method:'POST',body:'{}'}
 
 async function loadPools(){
   const d=await api('/api/admin/pools');
+  // 读取全部角色，供 UP 多选使用（限定/5★ 排前，其次按星级）
+  let allChars=[];
+  try{ const cd=await api('/api/admin/characters'); allChars=cd.characters||[]; }catch(_){}
+  allChars.sort((a,b)=>(b.is_limited||b.star===5?1:0)-(a.is_limited||a.star===5?1:0)||b.star-a.star||String(a.pool_id).localeCompare(String(b.pool_id)));
+  const upsOptions=(p,i)=>{
+    const cur=(p.ups||[]).map(u=>u.name);
+    const names=new Set(allChars.map(c=>c.name));
+    const opts=allChars.map(c=>{
+      const sel=cur.includes(c.name)?'selected':'';
+      const star=c.is_limited||c.star===5?5:c.star;
+      const lab=(star===5?'★5 彩色':('★'.repeat(star)))+' '+c.name+' · '+c.pool_id+(c.enabled?'':' (停用)');
+      return `<option value="${esc(c.name)}" data-star="${star}" ${sel}>${esc(lab)}</option>`;
+    });
+    // 兼容旧配置里已删除角色：保留占位，避免静默丢失
+    for(const u of (p.ups||[])) if(u&&u.name&&!names.has(u.name)) opts.push(`<option value="${esc(u.name)}" data-star="${u.star||4}" selected>${esc('★'.repeat(u.star||4)+' '+u.name+' · 已删除')}</option>`);
+    return opts.join('');
+  };
   $('#pools').innerHTML=d.pools.map((p,i)=>{
     const typeTag=p.type==='festival'?'<span class="tag gold">周年庆</span>':(p.type==='archive'?'<span class="tag gold">档案</span>':'<span class="tag">普通</span>');
     return `<div class="pool-item ${p.enabled?'':'off'}" id="pi${i}">
@@ -245,7 +268,9 @@ async function loadPools(){
         <div><label>彩升4★</label><input id="f${i}_upRate" value="${esc(p.upRate)}"></div>
       </div>
       <div class="grid g2" style="margin-top:10px">
-        <div><label>UP 角色（JSON 数组，最多2个）</label><input id="f${i}_ups" value="${esc(JSON.stringify(p.ups))}"></div>
+        <div><label>UP 角色（按住 Ctrl/⌘ 可多选，最多 2 个；从现有角色中选择）</label>
+          <select id="f${i}_ups" multiple size="6" onchange="limitUp(this,2)" style="width:100%">${upsOptions(p,i)}</select>
+        </div>
         <div><label>说明</label><input id="f${i}_note" value="${esc(p.note)}"></div>
       </div>
       <div class="bar">
@@ -261,8 +286,14 @@ function collect(i){
     enabled:$('#f'+i+'_enabled').value==='1', startAt:fromLocalInput($('#f'+i+'_start').value),
     endAt:fromLocalInput($('#f'+i+'_end').value), r4:$('#f'+i+'_r4').value, r3:$('#f'+i+'_r3').value,
     r2:$('#f'+i+'_r2').value, r5:$('#f'+i+'_r5').value, upRate:$('#f'+i+'_upRate').value,
-    ups:JSON.parse($('#f'+i+'_ups').value||'[]'), note:$('#f'+i+'_note').value
+    ups:[...$('#f'+i+'_ups').selectedOptions].slice(0,2).map(o=>({name:o.value,star:Number(o.dataset.star)||4})),
+    note:$('#f'+i+'_note').value
   };
+}
+// UP 最多 2 个：超出时取消最早选择的
+function limitUp(sel,max){
+  const chosen=[...sel.selectedOptions];
+  if(chosen.length>max){ chosen.slice(0,chosen.length-max).forEach(o=>{o.selected=false;}); msg('UP 最多选 '+max+' 个'); }
 }
 async function savePool(i){
   try{ await api('/api/admin/pools',{method:'POST',body:JSON.stringify(collect(i))}); msg('保存成功',true); await loadPools(); }
@@ -308,7 +339,7 @@ async function loadCharacters(){
         <span class="grow">${c.is_limited?'<span style="color:#c98a00;font-weight:800">★5 限定</span>':('★'.repeat(c.star))} <b>${esc(c.name)}</b> ${c.is_up?'<span class="chip up">UP</span>':''} ${c.is_limited?'<span class="chip" style="background:#fff3d6;color:#9a6a00">限定</span>':''} <span class="chip">${esc(c.pool_id)}</span>${c.enabled?'':'<span class="chip off">停用</span>'}</span>
         <label style="margin:0;display:flex;align-items:center;gap:4px">权重<input type="number" min="0" max="100000" value="${c.weight??100}" id="w${c.id}" style="width:78px;padding:5px 7px" title="同星级内抽到该卡的比例，越大越容易抽到，0=永不抽到"></label>
         <button class="ghost" onclick="saveWeight(${c.id})">改权重</button>
-        <button class="ghost" onclick="toggleLimited(${c.id},${c.is_limited?0:1})">${c.is_limited?'取消限定':'设限定'}</button>
+        ${c.star===5?'':`<button class="ghost" onclick="toggleLimited(${c.id},${c.is_limited?0:1})">${c.is_limited?'取消限定':'设限定'}</button>`}
         <button class="ghost" onclick="toggleChar(${c.id},${c.enabled?0:1})">${c.enabled?'停用':'启用'}</button>
         <button class="danger" onclick="delCharacter(${c.id})">删除</button>
       </div>`).join('')||'<div class="subtle">该卡池暂无角色</div>';
@@ -385,8 +416,15 @@ async function loadAiPrompt(){
   try{ const d=await api('/api/admin/ai-prompt'); $('#aiPrompt').textContent=d.prompt; }catch(e){ $('#aiPrompt').textContent='加载失败'; }
 }
 async function copyPrompt(){
-  const t=$('#aiPrompt').textContent;
-  try{ await navigator.clipboard.writeText(t); msg('提示词已复制',true); }
+  let t=$('#aiPrompt').textContent||'';
+  const map={
+    '{{THEME}}': ($('#pTheme').value.trim()||'（请填写主题）'),
+    '{{COUNT}}': ($('#pCount').value||'12'),
+    '{{LIMITED}}': ($('#pLimited').value||'1'),
+    '{{POOL_ID}}': ($('#pPool').value.trim()||'global')
+  };
+  for(const k in map) t=t.split(k).join(map[k]);
+  try{ await navigator.clipboard.writeText(t); msg('提示词已复制（变量已替换）',true); }
   catch(_){ msg('复制失败，请手动选择复制'); }
 }
 /* ---- 测试额度 ---- */

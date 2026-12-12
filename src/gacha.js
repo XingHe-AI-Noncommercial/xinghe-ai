@@ -47,7 +47,8 @@ export function roll(pool, count, pity, characters, selectedUp) {
   const byStar = {};
   const limited = [];
   for (const c of characters) {
-    if (c.is_limited) { limited.push(c); continue; } // 限定只走 5★ 通道，不作为普通星级重复出现
+    // 限定或直接设为 5★ 的角色只走 5★ 通道，不作为普通星级重复出现
+    if (c.is_limited || Number(c.star) === 5) { limited.push(c); continue; }
     (byStar[c.star] ||= []).push(c);
   }
   const hasLimited = limited.length > 0;
