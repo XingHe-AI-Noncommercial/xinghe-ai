@@ -1,5 +1,6 @@
 import { randomHex, hashPassword, verifyPassword, parseCookies, makeCookie, randInt } from './crypto.js';
 import { roll, decideReveal, pct, ppmFromPct } from './gacha.js';
+import { baRoll, baReveal, baBuildRoster, BA_SERVERS, BA_RATES_TEXT, BA_SOURCES, BA_FALLBACK_ROSTER } from './ba.js';
 
 const PPM = 1000000;
 const DEFAULT_STONES = 24000;
@@ -288,6 +289,108 @@ async function charactersForPool(env, poolId) {
   return eff;
 }
 
+/* ================= 蔚蓝档案官方卡池模拟器 ================= */
+// 纯模拟：概率严格官方，十连第10位保底2★+，200抽天井；不扣石头/体力，结果不入背包/榜单。
+const BA_SPARK_KEY = 'ba_spark_';
+const BA_ROSTER_KEY = 'ba_roster_v1';
+const BA_ROSTER_TTL = 24 * 3600 * 1000; // 名单缓存 24 小时
+const BA_POOL_META = {
+  normal: { name: '常驻招募', up: '白子' },
+  fes: { name: 'FES 招募', up: '若藻' }
+};
+async function fetchJsonTimeout(url, ms = 8000) {
+  let timer = null;
+  try {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (ctrl) timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, ms);
+    const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { 'Accept': 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const txt = await res.text();
+    if (!txt || txt[0] === '<') throw new Error('not-json');
+    return JSON.parse(txt);
+  } finally { if (timer) clearTimeout(timer); }
+}
+// 依次尝试多个备用源，成功后写入 app_meta 缓存
+async function syncBARoster(env) {
+  for (const url of BA_SOURCES) {
+    try {
+      const data = await fetchJsonTimeout(url);
+      const list = Array.isArray(data) ? data : Object.values(data || {});
+      if (!list || !list.length) continue;
+      const roster = baBuildRoster(list);
+      const total = roster.cn[3].length + roster.cn[2].length + roster.cn[1].length;
+      if (total < 10) continue; // 数据异常，换下一个源
+      const payload = { ts: Date.now(), source: url, roster };
+      try { await env.DB.prepare('INSERT OR REPLACE INTO app_meta (k,v) VALUES (?,?)').bind(BA_ROSTER_KEY, JSON.stringify(payload)).run(); } catch (_) {}
+      return payload;
+    } catch (_) { /* 尝试下一个源 */ }
+  }
+  return null;
+}
+async function getBARoster(env) {
+  let cached = null;
+  try {
+    const row = await env.DB.prepare('SELECT v FROM app_meta WHERE k=?').bind(BA_ROSTER_KEY).first();
+    if (row) cached = JSON.parse(row.v);
+  } catch (_) {}
+  if (cached && cached.roster && cached.ts && (Date.now() - cached.ts) < BA_ROSTER_TTL) return cached;
+  const fresh = await syncBARoster(env);
+  if (fresh) return fresh;
+  if (cached && cached.roster) return cached;
+  return { ts: 0, source: '内置名单', roster: { cn: BA_FALLBACK_ROSTER, jp: BA_FALLBACK_ROSTER, global: BA_FALLBACK_ROSTER } };
+}
+function baUpName(server, kind, roster) {
+  const three = roster[server]?.[3] || [];
+  const want = BA_POOL_META[kind].up;
+  return three.includes(want) ? want : (three[0] || '');
+}
+async function publicBAPools(request, env) {
+  const sp = new URL(request.url).searchParams;
+  const server = BA_SERVERS[sp.get('server')] ? String(sp.get('server')) : 'cn';
+  const meta = await getBARoster(env);
+  const roster = meta.roster;
+  const counts = { 1: (roster[server]?.[1] || []).length, 2: (roster[server]?.[2] || []).length, 3: (roster[server]?.[3] || []).length };
+  const pools = ['normal', 'fes'].map(kind => ({
+    id: 'ba_' + kind, kind, ba: true, type: 'ba_' + kind,
+    name: '蔚蓝档案 · ' + BA_POOL_META[kind].name,
+    server, serverName: BA_SERVERS[server],
+    rates: BA_RATES_TEXT[kind],
+    ups: [{ name: baUpName(server, kind, roster), star: 3 }],
+    upRate: '0.700%', endAt: 4102444800000
+  }));
+  return reply({
+    server, serverName: BA_SERVERS[server], servers: BA_SERVERS, pools,
+    meta: { ts: meta.ts || 0, source: meta.source || '', counts }
+  });
+}
+async function baDraw(request, env, uid, adminMode = false) {
+  const b = await bodyOf(request);
+  const server = BA_SERVERS[b.server] ? String(b.server) : 'cn';
+  const kind = b.kind === 'fes' ? 'fes' : 'normal';
+  const count = Number(b.count);
+  if (count !== 1 && count !== 10) return fail('count 只能是 1 或 10');
+  const key = BA_SPARK_KEY + uid + '_' + server + '_' + kind;
+  let sparkBefore = 0;
+  try { const row = await env.DB.prepare('SELECT v FROM app_meta WHERE k=?').bind(key).first(); sparkBefore = row ? (Number(row.v) || 0) : 0; } catch (_) {}
+  const meta = await getBARoster(env);
+  const roster = (meta.roster && meta.roster[server]) || BA_FALLBACK_ROSTER;
+  const upName = baUpName(server, kind, meta.roster || { cn: BA_FALLBACK_ROSTER });
+  const outcome = baRoll(kind, count, sparkBefore, roster, upName);
+  try { await env.DB.prepare('INSERT OR REPLACE INTO app_meta (k,v) VALUES (?,?)').bind(key, String(outcome.spark)).run(); } catch (_) {}
+  // 每张结果附独立随机 char_uid（仅用于展示，与背包 uid 语义一致）
+  const results = outcome.results.map(r => Object.assign({ char_uid: randomHex(8) }, r));
+  const rev = baReveal(results);
+  const profile = await getProfile(env, uid, adminMode);
+  return reply({
+    ba: true, server, serverName: BA_SERVERS[server], kind,
+    poolName: '蔚蓝档案 · ' + BA_SERVERS[server] + ' · ' + BA_POOL_META[kind].name,
+    results, cost: 0, infinite: !!adminMode, stones: profile ? profile.stones : 0,
+    reveal: rev.reveal, blueTransition: '', blueToGold: false, guaranteed: false,
+    spark: outcome.spark, sparkHit: outcome.sparkHit,
+    totalPulls: profile ? profile.totalPulls : 0, profile
+  });
+}
+
 async function draw(request, env, uid, adminMode = false) {
   const b = await bodyOf(request);
   const poolId = String(b.poolId || '');
@@ -340,8 +443,9 @@ async function draw(request, env, uid, adminMode = false) {
     stmts.push(env.DB.prepare(`INSERT INTO draw_logs (uid,pool_id,star,char_name,is_up,created_at) VALUES (?,?,?,?,?,?)`)
       .bind(uid, poolId, r.star, r.name, r.isUp, now));
     // 抽到的角色进入背包（存快照，卡池删除也不影响）；star=5 即限定
-    stmts.push(env.DB.prepare(`INSERT INTO inventory (uid,pool_id,pool_name,name,star,is_up,is_pity,created_at) VALUES (?,?,?,?,?,?,?,?)`)
-      .bind(uid, poolId, pool.name, r.name, r.star, r.isUp, r.pityHit ? 1 : 0, now));
+    // char_uid：每张卡独立随机 UID（16 位十六进制），与玩家 uid 无关，保证背包内每张都是唯一随机标识
+    stmts.push(env.DB.prepare(`INSERT INTO inventory (uid,char_uid,pool_id,pool_name,name,star,is_up,is_pity,created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .bind(uid, randomHex(8), poolId, pool.name, r.name, r.star, r.isUp, r.pityHit ? 1 : 0, now));
   }
   await env.DB.batch(stmts);
   // 消耗 1 体力（管理员不扣）
@@ -353,7 +457,7 @@ async function draw(request, env, uid, adminMode = false) {
 
 /* ================= 背包 ================= */
 async function getInventory(env, uid) {
-  const { results } = await env.DB.prepare('SELECT id,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory WHERE uid=? ORDER BY id DESC').bind(uid).all();
+  const { results } = await env.DB.prepare('SELECT id,char_uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory WHERE uid=? ORDER BY id DESC').bind(uid).all();
   const byStar = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   for (const r of results) byStar[r.star] = (byStar[r.star] || 0) + 1;
   // 按角色名合并：同名角色只显示一条，记录张数与各自 id（供展开逐张删除）
@@ -374,7 +478,7 @@ async function deleteInventory(env, uid, id) {
   return reply({ ok: true });
 }
 function inventoryText(items) {
-  return items.map(r => `${'★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}${r.is_pity ? ' [保底]' : ''}　来源:${r.pool_name || r.pool_id}`).join('\n');
+  return items.map(r => `[${r.char_uid || '-'}] ${'★'.repeat(r.star)} ${r.name}${r.is_up ? ' [UP]' : ''}${r.is_pity ? ' [保底]' : ''}　来源:${r.pool_name || r.pool_id}`).join('\n');
 }
 async function exportInventory(request, env, uid) {
   const format = String((new URL(request.url).searchParams.get('format') || 'txt')).toLowerCase();
@@ -709,15 +813,22 @@ async function adminGrantStones(request, env, admin) {
   if (!Number.isFinite(amount) || amount <= 0) return fail('额度必须为正数');
   amount = Math.min(Math.floor(amount), TEST_STONE_MAX);
 
-  let targetUid = validUid(b.uid) ? b.uid : '';
+  const rawUid = String(b.uid || '').trim();
   const byName = String(b.nickname || '').trim().slice(0, 20);
-  if (!targetUid && byName) {
+  let targetUid = '';
+  if (rawUid) {
+    // 明确填了 UID 就必须合法，绝不静默回退给管理员自己
+    if (!validUid(rawUid)) return fail('UID 格式不正确（应为 32 位小写十六进制）');
+    targetUid = rawUid;
+  } else if (byName) {
     const { results } = await env.DB.prepare('SELECT uid FROM users WHERE nickname=?').bind(byName).all();
-    if (!results.length) return fail('找不到该用户名的玩家');
-    if (results.length > 1) return fail('该用户名存在重复，无法唯一确定玩家');
+    if (!results.length) return fail('找不到该用户名的玩家（对方需先进入过一次本系统）');
+    if (results.length > 1) return fail('该用户名存在重复（多为默认名「正式玩家」），请改用 UID 发放');
     targetUid = results[0].uid;
+  } else {
+    // 两者都留空：发给管理员当前 IP 对应的玩家（即自己）
+    targetUid = await uidFromIP(request);
   }
-  if (!targetUid) targetUid = await uidFromIP(request);
 
   const exists = await env.DB.prepare('SELECT uid FROM users WHERE uid=?').bind(targetUid).first();
   if (!exists) {
@@ -738,7 +849,7 @@ async function adminGrantStones(request, env, admin) {
 }
 async function adminInventory(env, uid) {
   if (uid && uid !== 'all') return getInventory(env, uid);
-  const { results } = await env.DB.prepare('SELECT id,uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory ORDER BY id DESC LIMIT 500').all();
+  const { results } = await env.DB.prepare('SELECT id,uid,char_uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory ORDER BY id DESC LIMIT 500').all();
   return reply({ items: results, count: results.length, byStar: null });
 }
 async function adminDeleteInventory(env, id) {
@@ -751,7 +862,7 @@ async function adminExport(request, env) {
   const format = (url.searchParams.get('format') || 'json').toLowerCase();
   let rows;
   if (type === 'inventory') {
-    ({ results: rows } = await env.DB.prepare('SELECT id,uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory ORDER BY id DESC').all());
+    ({ results: rows } = await env.DB.prepare('SELECT id,uid,char_uid,pool_id,pool_name,name,star,is_up,is_pity,created_at FROM inventory ORDER BY id DESC').all());
   } else {
     ({ results: rows } = await env.DB.prepare('SELECT id,name,star,is_up,is_limited,enabled,pool_id,weight FROM characters ORDER BY pool_id, star DESC, id').all());
   }
@@ -772,7 +883,7 @@ const CORE_DDL = [
   "CREATE TABLE IF NOT EXISTS pools (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  type TEXT NOT NULL,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  start_at INTEGER NOT NULL,\n  end_at INTEGER NOT NULL,\n  r4 INTEGER NOT NULL,\n  r3 INTEGER NOT NULL,\n  r2 INTEGER NOT NULL,\n  r5 INTEGER NOT NULL DEFAULT 0,\n  up_rate INTEGER NOT NULL,\n  ups TEXT NOT NULL DEFAULT '[]',\n  note TEXT NOT NULL DEFAULT '',\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS idx_pools_current ON pools(enabled, start_at, end_at);",
   "CREATE TABLE IF NOT EXISTS characters (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  pool_id TEXT NOT NULL DEFAULT 'global',\n  weight INTEGER NOT NULL DEFAULT 100,\n  is_limited INTEGER NOT NULL DEFAULT 0\n);",
-  "CREATE TABLE IF NOT EXISTS inventory (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  pool_id TEXT NOT NULL DEFAULT '',\n  pool_name TEXT NOT NULL DEFAULT '',\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  is_pity INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS inventory (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  char_uid TEXT NOT NULL DEFAULT '',\n  pool_id TEXT NOT NULL DEFAULT '',\n  pool_name TEXT NOT NULL DEFAULT '',\n  name TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  is_pity INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS idx_inventory_uid ON inventory(uid, id DESC);",
   "CREATE TABLE IF NOT EXISTS stone_grants (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  admin_id INTEGER NOT NULL,\n  uid TEXT NOT NULL,\n  amount INTEGER NOT NULL,\n  created_at INTEGER NOT NULL\n);",
   "CREATE TABLE IF NOT EXISTS draw_logs (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  uid TEXT NOT NULL,\n  pool_id TEXT NOT NULL,\n  star INTEGER NOT NULL,\n  char_name TEXT NOT NULL,\n  is_up INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n);",
@@ -811,6 +922,7 @@ async function ensureSchema(env) {
     try { await env.DB.prepare('ALTER TABLE characters ADD COLUMN weight INTEGER NOT NULL DEFAULT 100').run(); } catch (_) {}
     try { await env.DB.prepare('ALTER TABLE characters ADD COLUMN is_limited INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
     try { await env.DB.prepare('ALTER TABLE pools ADD COLUMN r5 INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
+    try { await env.DB.prepare("ALTER TABLE inventory ADD COLUMN char_uid TEXT NOT NULL DEFAULT ''").run(); } catch (_) {}
     try { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_characters_pool ON characters(pool_id, star)').run(); } catch (_) {}
     // 种子只写一次：用 app_meta 记录，避免管理员清空角色后 Worker 重启又把默认角色灌回来
     try { await env.DB.prepare('CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)').run(); } catch (_) {}
@@ -894,6 +1006,18 @@ async function ensureSchema(env) {
       try { await env.DB.prepare(FESTIVAL_SEED_SQL[0]).run(); } catch (_) {}
       try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('pools_restored_v3','1')").run(); } catch (_) {}
     }
+    // 一次性回填历史背包物品的随机 char_uid（老库升级前入库的卡 char_uid 为空）。只执行一次。
+    let charUidFilled = false;
+    try { charUidFilled = !!(await env.DB.prepare("SELECT v FROM app_meta WHERE k='char_uid_filled_v1'").first()); } catch (_) {}
+    if (!charUidFilled) {
+      try {
+        const { results: blanks } = await env.DB.prepare("SELECT id FROM inventory WHERE char_uid='' OR char_uid IS NULL").all();
+        for (const row of blanks) {
+          try { await env.DB.prepare('UPDATE inventory SET char_uid=? WHERE id=?').bind(randomHex(8), row.id).run(); } catch (_) {}
+        }
+      } catch (_) {}
+      try { await env.DB.prepare("INSERT OR REPLACE INTO app_meta (k,v) VALUES ('char_uid_filled_v1','1')").run(); } catch (_) {}
+    }
     // 一次性下调卡池基础4★概率（减半）。app_meta 标记保证老库/新库都只执行一次；
     // 蓝转红/蓝转彩概率与彩保底在 gacha.js 常量中调整。不改表结构、不动管理员账号密码。
     let rateAdjusted = false;
@@ -914,6 +1038,16 @@ async function route(request, env) {
   await ensureSchema(env);
 
   if (pathname === '/api/public/pools' && method === 'GET') return publicPools(env);
+  if (pathname === '/api/public/ba-pools' && method === 'GET') return publicBAPools(request, env);
+  if (pathname === '/api/public/ba-sync' && method === 'POST') {
+    // 手动触发同步：缓存 5 分钟内直接返回，避免频繁拉取
+    let cached = null;
+    try { const row = await env.DB.prepare('SELECT v FROM app_meta WHERE k=?').bind(BA_ROSTER_KEY).first(); if (row) cached = JSON.parse(row.v); } catch (_) {}
+    if (cached && cached.ts && (Date.now() - cached.ts) < 5 * 60 * 1000) return reply({ ok: true, cached: true, meta: cached });
+    const fresh = await syncBARoster(env);
+    if (!fresh) return reply({ ok: false, error: '所有同步源均不可用，已回退内置名单' }, 200);
+    return reply({ ok: true, cached: false, meta: fresh });
+  }
   if (pathname === '/api/public/announcement' && method === 'GET') return publicAnnouncement(env);
 
   if (pathname.startsWith('/api/')) {
@@ -964,6 +1098,7 @@ async function route(request, env) {
     }
 
     if (pathname === '/api/gacha/draw' && method === 'POST') return draw(request, env, uid, adminMode);
+    if (pathname === '/api/ba/draw' && method === 'POST') return baDraw(request, env, uid, adminMode);
 
     // 玩家背包
     if (pathname === '/api/inventory' && method === 'GET') return reply(await getInventory(env, uid));

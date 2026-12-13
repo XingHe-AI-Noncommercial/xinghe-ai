@@ -112,8 +112,8 @@ export function roll(pool, count, pity, characters, selectedUp) {
  * 保底：累计抽数每跨过一个 200 的倍数，必触发一次蓝转彩（最高级，5★）。
  * 说明：蓝转场属额外赠送，不改 roll 已算好的 pity（不重置、不计保底）。
  */
-const BTR_RATE = 80000;    // 蓝转红概率 8%（翻盘 4★）
-const BTG_RATE = 30000;    // 蓝转彩概率 3%（翻盘 5★）， rarer
+const BTR_RATE = 50000;    // 蓝转红概率 5%（翻盘 4★）
+const BTG_RATE = 10000;    // 蓝转彩概率 1%（翻盘 5★）， rare
 const BTG_STEP = 200;      // 每 200 抽必出一次蓝转彩
 
 // 从池内挑一张指定星级角色用于翻盘：红=4★(偏UP)，彩=5★限定；无对应星级则回退到另一级
@@ -162,8 +162,8 @@ export function decideReveal(results, characters, pool, totalBefore) {
   } else {
     // 本轮无高星：签名蓝光，仍有机会蓝转红 / 蓝转彩
     const r = randInt(PPM);
-    if (r < BTG_RATE) blueTransition = upgradeLast(results, characters, pool, 'gold');       // 彩 3%
-    else if (r < BTG_RATE + BTR_RATE) blueTransition = upgradeLast(results, characters, pool, 'red'); // 红 8%
+    if (r < BTG_RATE) blueTransition = upgradeLast(results, characters, pool, 'gold');       // 彩 1%
+    else if (r < BTG_RATE + BTR_RATE) blueTransition = upgradeLast(results, characters, pool, 'red'); // 红 5%
   }
   return { reveal, blueTransition, blueToGold: blueTransition === 'gold', guaranteed };
 }

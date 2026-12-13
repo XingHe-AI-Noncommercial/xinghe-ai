@@ -35,6 +35,17 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
  background:linear-gradient(145deg,#42c1f7,#0a8fd6);color:#fff;font-size:23px;font-weight:900;line-height:1;
  display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 10px rgba(10,143,214,.42)}
 .ba-back:active{transform:scale(.94)}
+.ba-toggle{width:auto;padding:0 12px;border-radius:999px;font-size:13px;font-weight:900;letter-spacing:1px;
+ background:linear-gradient(145deg,#9ad4ff,#4a9ee0)}
+.ba-toggle.on{background:linear-gradient(145deg,#ffd166,#f0a020);color:#4a2b00;box-shadow:0 3px 10px rgba(240,160,32,.5)}
+#baBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:linear-gradient(90deg,#123a63,#1f5c94);
+ color:#eaf5ff;padding:8px 12px;border-radius:0 0 12px 12px;margin:0 0 8px;font-size:12px}
+#baBar .ba-bar-lab{font-weight:900;letter-spacing:.5px}
+#baBar .ba-srv{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;
+ padding:4px 12px;font-size:12px;cursor:pointer;font-weight:800}
+#baBar .ba-srv.on{background:#fff;color:#123a63;border-color:#fff}
+#baBar .ba-bar-note{margin-left:auto;color:#bcd8f5;font-size:11px}
+@media(max-width:480px){#baBar .ba-bar-note{display:none}.ba-toggle{padding:0 9px}}
 .ba-title{font-size:18px;font-weight:900;color:#123a63;letter-spacing:.5px;white-space:nowrap}
 .ba-help{display:inline-flex;width:19px;height:19px;border-radius:50%;background:#dbe9f7;color:#3a6a9c;
  font-size:12px;font-weight:900;align-items:center;justify-content:center;margin-left:5px;vertical-align:middle}
@@ -544,6 +555,7 @@ body.phone-portrait #rotateMask{display:flex}
 <div class="wrap">
   <div class="ba-top">
     <button class="ba-back" id="backBtn" onclick="goHome()">‹</button>
+    <button class="ba-back ba-toggle" id="baBtn" title="切换蔚蓝档案官方卡池" onclick="toggleBA()">BA</button>
     <div class="ba-title">招募成员<span class="ba-help">?</span></div>
     <div class="ba-res">
       <span class="res-pill energy" id="staminaPill" title="每日体力，单抽/十连各消耗 1，次日重置"><span class="ic ico-bolt"></span><span id="staminaNum">…</span></span>
@@ -565,6 +577,14 @@ body.phone-portrait #rotateMask{display:flex}
     </div>
   </div>
 
+  <div id="baBar" hidden>
+    <span class="ba-bar-lab">蔚蓝档案 · 官方卡池模拟</span>
+    <button class="ba-srv" data-srv="cn" onclick="setBAServer('cn')">国服</button>
+    <button class="ba-srv" data-srv="jp" onclick="setBAServer('jp')">日服</button>
+    <button class="ba-srv" data-srv="global" onclick="setBAServer('global')">国际服</button>
+    <span class="ba-bar-note" id="baSyncNote">概率与官方一致 · 免费模拟</span>
+    <button class="ba-srv" id="baSyncBtn" onclick="syncBA()" title="重新同步官方学生名单">同步</button>
+  </div>
   <div id="annBar" hidden><span class="annIcon">公告</span><span id="annText"></span></div>
 
   <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
@@ -745,7 +765,74 @@ function starSpan(star){ return star===5?`<span class="rainbow-text">${STARS[5]}
 // 非 5★ 使用纯色，5★ 交给渐变类，避免 inline color 覆盖渐变
 function starColorStyle(star){ return star===5?'':'style="color:'+STAR_COLOR[star]+'"'; }
 function starColorValue(star){ return star===5?STAR_COLOR[1]:STAR_COLOR[star]; }
-let pools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null, selectedUp = '';
+let pools = [], devPools = [], baPools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null, selectedUp = '';
+let baMode = false, baServer = 'cn', baServerName = '国服', baMeta = null;
+
+/* ===== 蔚蓝档案官方卡池：模式切换 / 服务器选择 ===== */
+async function loadBAPools(){
+  const d = await api('/api/public/ba-pools?server='+encodeURIComponent(baServer));
+  baPools = d.pools || [];
+  baServerName = d.serverName || '国服';
+  baMeta = d.meta || null;
+  renderBAServerTabs();
+  renderBASyncNote();
+}
+function renderBAServerTabs(){
+  document.querySelectorAll('#baBar .ba-srv').forEach(b=>{
+    if(!b.dataset.srv) return;
+    b.classList.toggle('on', b.dataset.srv === baServer);
+  });
+}
+function renderBASyncNote(){
+  const el = $('#baSyncNote'); if(!el) return;
+  if(baMeta && baMeta.ts){
+    const dt = new Date(baMeta.ts + 8*3600000).toISOString().slice(5,16).replace('T',' ');
+    const c = baMeta.counts ? `（3★${baMeta.counts[3]} / 2★${baMeta.counts[2]} / 1★${baMeta.counts[1]}）` : '';
+    el.textContent = `名单已同步 ${dt}${c} · 概率与官方一致`;
+  }else{
+    el.textContent = '使用内置名单 · 概率与官方一致';
+  }
+}
+async function syncBA(){
+  const btn = $('#baSyncBtn');
+  if(btn){ btn.disabled = true; btn.textContent = '同步中…'; }
+  try{
+    const d = await api('/api/public/ba-sync', {method:'POST', body:'{}'});
+    if(d.ok){ toast('已同步官方学生名单'); await loadBAPools(); }
+    else toast(d.error || '同步失败');
+  }catch(e){ toast('同步失败：'+e.message); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='同步'; } }
+}
+async function toggleBA(){
+  if(busy){ toast('演出进行中，暂不可切换'); return; }
+  baMode = !baMode;
+  $('#baBtn').classList.toggle('on', baMode);
+  $('#baBar').hidden = !baMode;
+  if(baMode){
+    try{ await loadBAPools(); }catch(e){ toast('蔚蓝档案卡池加载失败'); }
+    pools = baPools;
+    $('#gacha').style.display='none'; $('#home').style.display='block';
+    renderHome();
+    toast('已切换到蔚蓝档案官方卡池 · '+baServerName+'（不点按钮即为开发者卡池）');
+  }else{
+    pools = devPools;
+    $('#gacha').style.display='none'; $('#home').style.display='block';
+    cur = null;
+    renderHome();
+    toast('已切回开发者卡池');
+  }
+}
+async function setBAServer(s){
+  if(busy){ toast('演出进行中，暂不可切换'); return; }
+  baServer = s;
+  try{
+    await loadBAPools();
+    pools = baPools;
+    $('#gacha').style.display='none'; $('#home').style.display='block';
+    renderHome();
+    toast('已切换服务器：'+baServerName);
+  }catch(e){ toast('切换失败：'+e.message); }
+}
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1900); }
 function showErr(msg){ const e=$('#errbar'); e.textContent='⚠ '+msg; e.style.display='block'; }
@@ -797,7 +884,7 @@ function toggleBagGroup(i){
   // 该角色的所有单张 id：从 items 中按 名字+星级+UP 匹配
   const ids=bagItems.filter(r=>r.name===g.name&&r.star===g.star&&!!r.is_up===!!g.is_up);
   box.innerHTML=ids.map(r=>
-    `<div class="bag-sub"><span>${esc(r.name)} · ${new Date(r.created_at+8*3600000).toISOString().slice(0,16).replace('T',' ')}</span>`+
+    `<div class="bag-sub"><span>${esc(r.name)} · UID ${esc(r.char_uid||'-')} · ${new Date(r.created_at+8*3600000).toISOString().slice(0,16).replace('T',' ')}</span>`+
     `<button class="del" onclick="delBagItem(${r.id})">删除</button></div>`
   ).join('');
 }
@@ -911,8 +998,7 @@ function renderGacha(){
   renderGachaRail();
   $('#chip').textContent = cur.name;
   $('#bannerName').textContent = cur.name;
-  $('#bannerTime').textContent = '当期卡池 · '+remainText(cur.endAt);
-  $('#bannerBg').classList.toggle('fes', cur.type==='festival');
+  $('#bannerBg').classList.toggle('fes', cur.type==='festival'||cur.kind==='fes');
   const up=(cur.ups&&cur.ups[0])?cur.ups[0]:null;
   $('#bannerStars').textContent = up?('★'.repeat(Number(up.star)||3)):'★★★';
   const heroCh=(up&&up.name)?up.name:'';
@@ -921,6 +1007,24 @@ function renderGacha(){
   $('#bannerUps').innerHTML = upsHtml(cur);
   renderUpPicker();
   const pit = me.pity[cur.type] || 0;
+  if(cur.ba){
+    // 蔚蓝档案官方卡池：概率严格官方，免费模拟
+    $('#bannerTime').textContent = '蔚蓝档案 · '+baServerName+' · 官方概率模拟';
+    const r=cur.rates;
+    $('#infoBox').innerHTML =
+      `3★ <b>${r.r3}</b>（UP ${r.up}）　2★ <b>${r.r2}</b>　1★ <b>${r.r1}</b><br>`+
+      `概率与蔚蓝档案官方完全一致　｜　十连第 10 位保底 2★+　｜　200 抽天井必得 UP<br>`+
+      `免费模拟（不消耗石头/体力，结果不入背包/榜单）　｜　当前服务器：<b>${baServerName}</b>`;
+    $('#b1').innerHTML='招募1次<small>免费</small>';
+    $('#b10').innerHTML='招募10次<small>免费</small>';
+    $('#b1').disabled=false; $('#b10').disabled=false; // 免费模拟，不受体力/石头限制
+    return;
+  }
+  $('#bannerTime').textContent = '当期卡池 · '+remainText(cur.endAt);
+  $('#b1').innerHTML='招募1次<small>120 💠</small>';
+  $('#b10').innerHTML='招募10次<small>1,200 💠</small>';
+  const noSt = !me.infinite && me.stamina && me.stamina.left<=0;
+  $('#b1').disabled=!!noSt; $('#b10').disabled=!!noSt;
   const isFes = cur.type==='festival';
   const fesLine = isFes ? `　｜　<b style="color:#d98f00">周年庆：4★ 概率翻倍</b>` : '';
   const pickLine = cur.selectUp ? `　｜　已定向 UP：<b>${esc(selectedUp||'—')}</b>` : '';
@@ -928,19 +1032,27 @@ function renderGacha(){
   $('#infoBox').innerHTML =
     `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}${r5Line}<br>`+
     `连续 100 抽未出 UP 则第 100 抽必出彩　｜　200 抽天井　｜　十连保底：至少九白一蓝${pickLine}<br>`+
-    `距下次 UP 保底：<b>${100-pit}</b> 抽（仅抽到 UP 才重置 · 各池独立计）　｜　单抽 120 / 十连 1200 stones`;
+    `距下次 UP 保底：<b>${100-pit}</b> 抽（仅抽到 UP 才重置 · 各池独立计）　｜　单抽 120 / 十连 1200 stones<br>`+
+    `签名翻盘：蓝转红 <b>5%</b>　｜　蓝转彩 <b>1%</b>（每 200 抽必触发一次蓝转彩）`;
 }
 function openSwitch(){
   if(busy){ toast('演出进行中，暂不可切换'); return; }
   $('#switchList').innerHTML = pools.map(p=>
-    `<button class="${p.id===cur.id?'b-ok':'b-no'}" style="border:none;border-radius:10px;padding:11px;cursor:pointer;font-size:13px" onclick="pick('${p.id}')">${esc(p.name)}　4★ ${p.rates.r4} / 3★ ${p.rates.r3}</button>`
+    `<button class="${p.id===cur.id?'b-ok':'b-no'}" style="border:none;border-radius:10px;padding:11px;cursor:pointer;font-size:13px" onclick="pick('${p.id}')">${esc(p.name)}　${p.ba?('3★ '+p.rates.r3+' / 2★ '+p.rates.r2):('4★ '+p.rates.r4+' / 3★ '+p.rates.r3)}</button>`
   ).join('') || '<p style="font-size:12px">暂无可切换的当期卡池</p>';
   $('#switch').hidden=false;
 }
-function pick(id){ cur=pools.find(p=>p.id===id)||cur; selectedUp=(cur.selectUp&&cur.ups&&cur.ups.length)?(cur.ups[0].name||''):''; closeSwitch(); renderGacha(); toast('已切换至 '+cur.name+'（pity 独立继承）'); }
+function pick(id){ cur=pools.find(p=>p.id===id)||cur; selectedUp=(cur.selectUp&&cur.ups&&cur.ups.length)?(cur.ups[0].name||''):''; closeSwitch(); renderGacha(); toast('已切换至 '+cur.name+(cur.ba?'（蔚蓝档案官方）':'（pity 独立继承）')); }
 function closeSwitch(){ $('#switch').hidden=true; }
 function ask(n){
   if(busy) return;
+  // 蔚蓝档案官方卡池：免费模拟，不校验石头/体力
+  if(cur && cur.ba){
+    pending=n;
+    $('#confirmTxt').textContent=`蔚蓝档案官方卡池模拟 · ${baServerName}\n将进行 ${n} 回招募（免费，不消耗石头/体力），是否继续？`;
+    $('#confirm').hidden=false;
+    return;
+  }
   const cost = n===10?1200:120;
   if(!me.infinite && me.stones < cost){ toast('stones 不足，请先签到'); return; }
   const st = me.stamina;
@@ -958,8 +1070,11 @@ async function doDraw(){
   if(busy) return;
   setBusy(true);
   try{
-    const d = await api('/api/gacha/draw',{method:'POST',body:JSON.stringify({poolId:cur.id,count:pending,selectedUp:selectedUp})});
-    me = d.profile; renderTop();
+    const d = (cur && cur.ba)
+      ? await api('/api/ba/draw',{method:'POST',body:JSON.stringify({server:baServer,kind:cur.kind,count:pending})})
+      : await api('/api/gacha/draw',{method:'POST',body:JSON.stringify({poolId:cur.id,count:pending,selectedUp:selectedUp})});
+    if(d.profile) me = d.profile;
+    renderTop();
     $('#signWho').textContent = me.nickname;
     await play(d.results, d.cost, d);
   }catch(e){ toast(e.message); }
@@ -1004,6 +1119,16 @@ function renderFinish(result, d, cost){
     const plateStars=r.star===5?starSpan(5):`<span style="color:${STAR_COLOR[r.star]}">${STARS[r.star]}</span>`;
     return `<div class="res-card r${r.star}"><div class="newtag">New</div><div class="res-mark"></div><div class="res-name">${esc(r.name)}</div>${badge}<div class="res-plate">${plateStars}</div></div>`;
   }).join('');
+  if(d.ba){
+    // 蔚蓝档案官方卡池：免费模拟，显示天井进度
+    $('#sumTxt').innerHTML=
+      `卡池：${esc(d.poolName||'')}　｜　免费模拟（不消耗石头/体力）`+
+      `<br>距 200 抽天井：<b>${200-((d.spark||0)%200)}</b> 抽`+
+      (d.sparkHit?'　·　<b style="color:#c98a00">本次触发天井，必得 UP</b>':'');
+    $('#resRemain').textContent = '免费模拟 · 结果不入背包/榜单';
+    $('#resPoint').innerHTML = `本池模拟充能 <b>${(d.spark||0)%200}</b> / 200　·　概率与蔚蓝档案官方一致`;
+    return;
+  }
   // 保留原有信息：卡池、消耗/余额、保底进度（只是不再做星级数量统计）
   $('#sumTxt').innerHTML=
     `卡池：${esc(d.poolName||'')}　｜　${d.infinite?'不限余额':'消耗 '+cost+' stones · 余额 '+(d.stones||0).toLocaleString()}`+
@@ -1422,7 +1547,7 @@ if('serviceWorker' in navigator){
   try{
     applyOrientation();
     const [profile, data] = await Promise.all([api('/api/me'), api('/api/public/pools'), loadAnnouncement(), loadRanks()]);
-    me=profile; pools=data.pools; renderTop(); renderHome();
+    me=profile; devPools=data.pools||[]; pools=devPools; renderTop(); renderHome();
     maybeShowPwaGuide();
     if(me.needsName){ $('#nameGate').hidden=false; setTimeout(()=>$('#ngInput').focus(),300); return; }
     if(me.signDate!==todayStr()) setTimeout(()=>toast('每日签到已就绪，点右上角领取 24000 stones'),500);
