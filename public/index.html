@@ -767,8 +767,33 @@ function starColorStyle(star){ return star===5?'':'style="color:'+STAR_COLOR[sta
 function starColorValue(star){ return star===5?STAR_COLOR[1]:STAR_COLOR[star]; }
 let pools = [], devPools = [], baPools = [], me = null, cur = null, busy = false, pending = 1, cdTimer = null, selectedUp = '';
 let baMode = false, baServer = 'cn', baServerName = '国服', baMeta = null;
+const BA_SRV_NAME = {cn:'国服', jp:'日服', global:'国际服'};
 
 /* ===== 蔚蓝档案官方卡池：模式切换 / 服务器选择 ===== */
+// 进入时先显示的占位卡池：概率文案与官方一致，UP 名标注"加载中"，后台拉到真实名单后立即替换
+function fallbackBAPools(){
+  const rate = {
+    normal:{r5:'0.000%',r4:'0.000%',r3:'3.000%',r2:'18.500%',r1:'78.500%'},
+    fes:{r5:'0.000%',r4:'0.000%',r3:'6.000%',r2:'18.500%',r1:'75.500%'}
+  };
+  return ['normal','fes'].map(kind=>({
+    id:'ba_'+kind, kind, ba:true, type:'ba_'+kind,
+    name:'蔚蓝档案 · '+(kind==='fes'?'FES 招募':'常驻招募'),
+    server:baServer, serverName:BA_SRV_NAME[baServer]||'国服',
+    rates:rate[kind], ups:[{name:'名单加载中…',star:3}], upRate:'0.700%', endAt:4102444800000
+  }));
+}
+// 后台静默同步名单：不弹提示、不锁按钮，成功后刷新卡池与同步状态
+let baBgSyncing = false;
+async function backgroundSyncBA(){
+  if(baBgSyncing || !baMode) return;
+  baBgSyncing = true;
+  try{
+    const d = await api('/api/public/ba-sync',{method:'POST', body:'{}'});
+    if(d.ok && !d.cached){ await loadBAPools(); if(baMode){ pools=baPools; renderHome(); } }
+  }catch(_){ /* 同步失败不影响游玩，继续用内置名单 */ }
+  finally{ baBgSyncing = false; }
+}
 async function loadBAPools(){
   const d = await api('/api/public/ba-pools?server='+encodeURIComponent(baServer));
   baPools = d.pools || [];
@@ -809,11 +834,15 @@ async function toggleBA(){
   $('#baBtn').classList.toggle('on', baMode);
   $('#baBar').hidden = !baMode;
   if(baMode){
-    try{ await loadBAPools(); }catch(e){ toast('蔚蓝档案卡池加载失败'); }
+    // 秒开：先用占位卡池立即渲染，不等待网络
+    if(!baPools.length) baPools = fallbackBAPools();
     pools = baPools;
     $('#gacha').style.display='none'; $('#home').style.display='block';
     renderHome();
     toast('已切换到蔚蓝档案官方卡池 · '+baServerName+'（不点按钮即为开发者卡池）');
+    // 真实名单/概率后台加载 + 同步，失败也不影响已进入的页面
+    loadBAPools().then(()=>{ if(baMode){ pools=baPools; renderHome(); } }).catch(()=>{});
+    backgroundSyncBA();
   }else{
     pools = devPools;
     $('#gacha').style.display='none'; $('#home').style.display='block';
@@ -825,13 +854,18 @@ async function toggleBA(){
 async function setBAServer(s){
   if(busy){ toast('演出进行中，暂不可切换'); return; }
   baServer = s;
-  try{
-    await loadBAPools();
-    pools = baPools;
-    $('#gacha').style.display='none'; $('#home').style.display='block';
-    renderHome();
-    toast('已切换服务器：'+baServerName);
-  }catch(e){ toast('切换失败：'+e.message); }
+  baServerName = BA_SRV_NAME[s] || '国服';
+  // 秒切：先按占位卡池立即渲染新服务器，后台再拉真实名单
+  baPools = fallbackBAPools();
+  baMeta = null;
+  pools = baPools;
+  renderBAServerTabs();
+  renderBASyncNote();
+  $('#gacha').style.display='none'; $('#home').style.display='block';
+  renderHome();
+  toast('已切换服务器：'+baServerName);
+  loadBAPools().then(()=>{ if(baMode){ pools=baPools; renderHome(); } }).catch(()=>{});
+  backgroundSyncBA();
 }
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),1900); }
@@ -993,6 +1027,7 @@ function renderGachaRail(){
     return `<div class="rail-item ${cls}${on}" onclick="pick('${p.id}')"><div class="hero">${railHero(p)}</div><div class="starlab">${up?('★'+(up.star||4)):''}</div><div class="lab">${esc(p.name)}</div></div>`;
   }).join('');
 }
+function ppmPct(v){ return ((Number(v)||0)/10000).toFixed(3)+'%'; }
 function renderGacha(){
   if(!cur||!me) return;
   renderGachaRail();
@@ -1029,8 +1064,13 @@ function renderGacha(){
   const fesLine = isFes ? `　｜　<b style="color:#d98f00">周年庆：4★ 概率翻倍</b>` : '';
   const pickLine = cur.selectUp ? `　｜　已定向 UP：<b>${esc(selectedUp||'—')}</b>` : '';
   const r5Line = (cur.rates.r5&&cur.rates.r5!=='0.000%')?`<br><span class="rainbow-text" style="font-weight:800">★5</span> 限定 <b>${cur.rates.r5}</b>　｜　5★ 必为管理员指定的限定/5★角色` : '';
+  // 管理员专属爆率：只在管理员自己视角显示，普通玩家看到的始终是卡池全局概率
+  const myRate = me.adminRates && me.adminRates[cur.id];
+  const rateLine = myRate
+    ? `<span style="color:#ffd76a;font-weight:800">我的专属爆率（仅自己生效）：</span> 5★ <b>${ppmPct(myRate.r5||0)}</b>　4★ <b>${ppmPct(myRate.r4||0)}</b>　3★ <b>${ppmPct(myRate.r3||0)}</b>　2★ <b>${ppmPct(myRate.r2||0)}</b>　1★ <b>${ppmPct(1000000-(myRate.r5||0)-(myRate.r4||0)-(myRate.r3||0)-(myRate.r2||0))}</b>　彩升4★ <b>${(myRate.upRate/10000).toFixed(0)}%</b>`
+    : `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}${r5Line}`;
   $('#infoBox').innerHTML =
-    `4★ <b>${cur.rates.r4}</b>　3★ <b>${cur.rates.r3}</b>　2★ <b>${cur.rates.r2}</b>　1★ <b>${cur.rates.r1}</b>${fesLine}${r5Line}<br>`+
+    `${rateLine}<br>`+
     `连续 100 抽未出 UP 则第 100 抽必出彩　｜　200 抽天井　｜　十连保底：至少九白一蓝${pickLine}<br>`+
     `距下次 UP 保底：<b>${100-pit}</b> 抽（仅抽到 UP 才重置 · 各池独立计）　｜　单抽 120 / 十连 1200 stones<br>`+
     `签名翻盘：蓝转红 <b>5%</b>　｜　蓝转彩 <b>1%</b>（每 200 抽必触发一次蓝转彩）`;

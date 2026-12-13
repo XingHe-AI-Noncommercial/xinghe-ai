@@ -102,6 +102,15 @@ async function consumeStamina(env, uid, adminMode = false) {
   return { ...s, used, left: Math.max(0, STAMINA_MAX - used) };
 }
 
+// 管理员专属爆率：存在 app_meta，仅管理员本人抽卡时覆盖卡池概率，普通玩家不受影响
+const ADMIN_RATES_KEY = 'admin_rates';
+async function getAdminRates(env) {
+  try {
+    const row = await env.DB.prepare('SELECT v FROM app_meta WHERE k=?').bind(ADMIN_RATES_KEY).first();
+    return row ? (JSON.parse(row.v) || {}) : {};
+  } catch (_) { return {}; }
+}
+
 async function getProfile(env, uid, adminMode = false) {
   const { results } = await env.DB.prepare('SELECT uid,nickname,stones,total_pulls,sign_date FROM users WHERE uid=?').bind(uid).all();
   const u = results[0];
@@ -116,7 +125,8 @@ async function getProfile(env, uid, adminMode = false) {
       uid: u.uid, nickname: ADMIN_NICKNAME, needsName: false,
       stones: u.stones, infinite: true,
       totalPulls: u.total_pulls, signDate: u.sign_date,
-      pity, spark: u.total_pulls % 200, stamina
+      pity, spark: u.total_pulls % 200, stamina,
+      adminRates: await getAdminRates(env) // 管理员可查看自己的专属爆率（仅自己生效）
     };
   }
   let nickname = u.nickname;
@@ -327,13 +337,19 @@ async function syncBARoster(env) {
   }
   return null;
 }
-async function getBARoster(env) {
+// noSync=true：只读缓存/内置名单，绝不触发多源网络抓取（进入卡池与抽卡时秒开）
+// 名单同步交给独立的 /api/public/ba-sync 异步完成，不阻塞页面进入
+async function getBARoster(env, noSync = false) {
   let cached = null;
   try {
     const row = await env.DB.prepare('SELECT v FROM app_meta WHERE k=?').bind(BA_ROSTER_KEY).first();
     if (row) cached = JSON.parse(row.v);
   } catch (_) {}
   if (cached && cached.roster && cached.ts && (Date.now() - cached.ts) < BA_ROSTER_TTL) return cached;
+  if (noSync) {
+    if (cached && cached.roster) return cached;               // 旧缓存也先用着
+    return { ts: 0, source: '内置名单', roster: { cn: BA_FALLBACK_ROSTER, jp: BA_FALLBACK_ROSTER, global: BA_FALLBACK_ROSTER } };
+  }
   const fresh = await syncBARoster(env);
   if (fresh) return fresh;
   if (cached && cached.roster) return cached;
@@ -347,7 +363,7 @@ function baUpName(server, kind, roster) {
 async function publicBAPools(request, env) {
   const sp = new URL(request.url).searchParams;
   const server = BA_SERVERS[sp.get('server')] ? String(sp.get('server')) : 'cn';
-  const meta = await getBARoster(env);
+  const meta = await getBARoster(env, true); // 秒开：只读缓存，不等待同步
   const roster = meta.roster;
   const counts = { 1: (roster[server]?.[1] || []).length, 2: (roster[server]?.[2] || []).length, 3: (roster[server]?.[3] || []).length };
   const pools = ['normal', 'fes'].map(kind => ({
@@ -372,7 +388,7 @@ async function baDraw(request, env, uid, adminMode = false) {
   const key = BA_SPARK_KEY + uid + '_' + server + '_' + kind;
   let sparkBefore = 0;
   try { const row = await env.DB.prepare('SELECT v FROM app_meta WHERE k=?').bind(key).first(); sparkBefore = row ? (Number(row.v) || 0) : 0; } catch (_) {}
-  const meta = await getBARoster(env);
+  const meta = await getBARoster(env, true); // 抽卡同样秒开，名单后台异步同步
   const roster = (meta.roster && meta.roster[server]) || BA_FALLBACK_ROSTER;
   const upName = baUpName(server, kind, meta.roster || { cn: BA_FALLBACK_ROSTER });
   const outcome = baRoll(kind, count, sparkBefore, roster, upName);
@@ -426,9 +442,23 @@ async function draw(request, env, uid, adminMode = false) {
   const upNames = poolUps.map(x => (typeof x === 'string' ? x : x && x.name)).filter(Boolean);
   if (!upNames.includes(selectedUp)) selectedUp = '';
 
-  const outcome = roll(pool, count, pity, characters, selectedUp);
+  // 管理员专属爆率：仅 adminMode 生效；普通玩家始终用卡池全局概率
+  let rollPool = pool;
+  if (adminMode) {
+    const ar = (await getAdminRates(env))[poolId];
+    if (ar && typeof ar === 'object') {
+      rollPool = Object.assign({}, pool, {
+        r5: Math.max(0, Number(ar.r5) || 0),
+        r4: Math.max(0, Number(ar.r4) || 0),
+        r3: Math.max(0, Number(ar.r3) || 0),
+        r2: Math.max(0, Number(ar.r2) || 0),
+        up_rate: Math.max(0, Number(ar.upRate) || 0)
+      });
+    }
+  }
+  const outcome = roll(rollPool, count, pity, characters, selectedUp);
   // 签名预告光色 + 蓝转彩：服务端判定，前端只按此演出（SQL 结构不变）
-  const reveal = decideReveal(outcome.results, characters, pool, totalBefore);
+  const reveal = decideReveal(outcome.results, characters, rollPool, totalBefore);
 
   const stmts = [
     // 管理员不扣石头；普通玩家扣费
@@ -583,15 +613,44 @@ async function changeAdminPassword(request, env, admin) {
 }
 
 /* ================= 管理端：卡池（保持原样） ================= */
+// 管理员专属爆率配置：只改 app_meta，不改 pools 表，不影响普通玩家
+async function adminGetRates(env) {
+  return reply({ rates: await getAdminRates(env) });
+}
+async function adminSaveRate(request, env) {
+  const b = await bodyOf(request);
+  const poolId = String(b.poolId || '').trim().slice(0, 80);
+  if (!poolId) return fail('缺少卡池 ID');
+  const rates = await getAdminRates(env);
+  if (b.clear) {
+    delete rates[poolId];
+  } else {
+    const r5 = b.r5 ? ppmFromPct(b.r5) : 0;
+    const r4 = ppmFromPct(b.r4), r3 = ppmFromPct(b.r3), r2 = ppmFromPct(b.r2);
+    const upRate = b.upRate ? ppmFromPct(b.upRate) : 0;
+    if (r5 + r4 + r3 + r2 > PPM) return fail('概率总和不能超过 100%');
+    rates[poolId] = { r5, r4, r3, r2, upRate };
+  }
+  try { await env.DB.prepare('INSERT OR REPLACE INTO app_meta (k,v) VALUES (?,?)').bind(ADMIN_RATES_KEY, JSON.stringify(rates)).run(); } catch (_) {}
+  return reply({ ok: true, rates });
+}
 async function adminPools(env) {
   const { results } = await env.DB.prepare('SELECT * FROM pools ORDER BY type, id').all();
-  return reply({ pools: results.map(p => ({
-    id: p.id, name: p.name, type: p.type, enabled: p.enabled,
-    startAt: p.start_at, endAt: p.end_at,
-    r5: pct(p.r5 || 0), r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
-    upRate: (p.up_rate / 10000).toFixed(0) + '%',
-    ups: safeJson(p.ups, []), note: p.note
-  })) });
+  const mine = await getAdminRates(env);
+  return reply({ pools: results.map(p => {
+    const ar = mine[p.id];
+    return {
+      id: p.id, name: p.name, type: p.type, enabled: p.enabled,
+      startAt: p.start_at, endAt: p.end_at,
+      r5: pct(p.r5 || 0), r4: pct(p.r4), r3: pct(p.r3), r2: pct(p.r2),
+      upRate: (p.up_rate / 10000).toFixed(0) + '%',
+      ups: safeJson(p.ups, []), note: p.note,
+      myRate: ar ? {
+        r5: pct(ar.r5 || 0), r4: pct(ar.r4 || 0), r3: pct(ar.r3 || 0), r2: pct(ar.r2 || 0),
+        upRate: ((ar.upRate || 0) / 10000).toFixed(0) + '%'
+      } : null
+    };
+  }) });
 }
 async function adminSavePool(request, env) {
   const b = await bodyOf(request);
@@ -1122,6 +1181,8 @@ async function route(request, env) {
       if (pathname === '/api/admin/announcement' && method === 'POST') return adminSetAnnouncement(request, env);
       if (pathname === '/api/admin/pools' && method === 'GET') return adminPools(env);
       if (pathname === '/api/admin/pools' && method === 'POST') return adminSavePool(request, env);
+      if (pathname === '/api/admin/rates' && method === 'GET') return adminGetRates(env);
+      if (pathname === '/api/admin/rates' && method === 'POST') return adminSaveRate(request, env);
       const toggle = pathname.match(/^\/api\/admin\/pools\/([^/]+)\/toggle$/);
       if (toggle && method === 'POST') return adminTogglePool(env, toggle[1]);
       const poolDel = pathname.match(/^\/api\/admin\/pools\/([^/]+)$/);

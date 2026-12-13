@@ -248,7 +248,7 @@ async function loadPools(){
   };
   $('#pools').innerHTML=d.pools.map((p,i)=>{
     const typeTag=p.type==='festival'?'<span class="tag gold">周年庆</span>':(p.type==='archive'?'<span class="tag gold">档案</span>':'<span class="tag">普通</span>');
-    return `<div class="pool-item ${p.enabled?'':'off'}" id="pi${i}">
+    return `<div class="pool-item ${p.enabled?'':'off'}" id="pi${i}" data-pool-id="${esc(p.id)}">
       <h3 style="margin:0 0 12px;font-size:14px">${esc(p.id)} ${typeTag}</h3>
       <div class="grid">
         <div><label>ID（唯一）</label><input id="f${i}_id" value="${esc(p.id)}"></div>
@@ -273,6 +273,23 @@ async function loadPools(){
         </div>
         <div><label>说明</label><input id="f${i}_note" value="${esc(p.note)}"></div>
       </div>
+      <div class="myrate" style="margin-top:12px;border-top:1px dashed rgba(255,255,255,.18);padding-top:10px">
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#ffd76a">
+          <input type="checkbox" id="f${i}_myon" ${p.myRate?'checked':''} onchange="toggleMyRateBox(${i})">
+          我的专属爆率（仅管理员自己抽卡生效，不影响其他玩家）
+        </label>
+        <div class="grid g3" id="f${i}_mybox" style="margin-top:8px;${p.myRate?'':'display:none'}">
+          <div><label>5★限定</label><input id="f${i}_myr5" value="${esc(p.myRate?p.myRate.r5:'0.000%')}"></div>
+          <div><label>4★</label><input id="f${i}_myr4" value="${esc(p.myRate?p.myRate.r4:'0.300%')}"></div>
+          <div><label>3★</label><input id="f${i}_myr3" value="${esc(p.myRate?p.myRate.r3:'2.700%')}"></div>
+          <div><label>2★</label><input id="f${i}_myr2" value="${esc(p.myRate?p.myRate.r2:'37.000%')}"></div>
+          <div><label>彩升4★</label><input id="f${i}_myup" value="${esc(p.myRate?p.myRate.upRate:'50%')}"></div>
+        </div>
+        <div class="bar" style="margin-top:8px">
+          <button class="ghost" onclick="saveMyRate(${i})">保存我的爆率</button>
+          <button class="ghost" onclick="clearMyRate(${i})">清除专属</button>
+        </div>
+      </div>
       <div class="bar">
         <button class="primary" onclick="savePool(${i})">保存</button>
         <button class="ghost" onclick="togglePool('${esc(p.id)}')">${p.enabled?'停用':'启用'}</button>
@@ -294,6 +311,39 @@ function collect(i){
 function limitUp(sel,max){
   const chosen=[...sel.selectedOptions];
   if(chosen.length>max){ chosen.slice(0,chosen.length-max).forEach(o=>{o.selected=false;}); msg('UP 最多选 '+max+' 个'); }
+}
+/* 管理员专属爆率：仅管理员自己抽卡生效，普通玩家用卡池全局概率 */
+function toggleMyRateBox(i){
+  const box=$('#f'+i+'_mybox');
+  if(box) box.style.display = $('#f'+i+'_myon').checked ? '' : 'none';
+}
+function myPoolId(i){
+  const el=document.getElementById('pi'+i);
+  return el ? el.dataset.poolId : '';
+}
+async function saveMyRate(i){
+  const id=myPoolId(i);
+  if(!id){ msg('缺少卡池 ID'); return; }
+  if(!$('#f'+i+'_myon').checked){ msg('请先勾选「我的专属爆率」'); return; }
+  try{
+    await api('/api/admin/rates',{method:'POST',body:JSON.stringify({
+      poolId:id,
+      r5:$('#f'+i+'_myr5').value.trim() || '0.000%',
+      r4:$('#f'+i+'_myr4').value.trim(),
+      r3:$('#f'+i+'_myr3').value.trim(),
+      r2:$('#f'+i+'_myr2').value.trim(),
+      upRate:$('#f'+i+'_myup').value.trim() || '0%'
+    })});
+    msg('我的专属爆率已保存（仅自己生效）',true); await loadPools();
+  }catch(e){ msg(e.message); }
+}
+async function clearMyRate(i){
+  const id=myPoolId(i);
+  if(!id){ msg('缺少卡池 ID'); return; }
+  try{
+    await api('/api/admin/rates',{method:'POST',body:JSON.stringify({poolId:id,clear:true})});
+    msg('已清除专属爆率',true); await loadPools();
+  }catch(e){ msg(e.message); }
 }
 async function savePool(i){
   try{ await api('/api/admin/pools',{method:'POST',body:JSON.stringify(collect(i))}); msg('保存成功',true); await loadPools(); }
