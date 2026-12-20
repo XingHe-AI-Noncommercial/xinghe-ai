@@ -110,6 +110,7 @@ textarea{height:64px;resize:vertical}
 
   <div class="card">
     <div class="lab"><span class="tabs"><button class="tab on" id="tabTop" type="button">本周 TOP20</button><button class="tab" id="tabAll" type="button">所有投稿</button></span> <span id="voteTag" class="vtag on">投票开放中</span></div>
+    <input id="q" class="q" type="search" placeholder="搜索曲目（中文名 / 日语名 / P主 / 歌姬）…" hidden>
     <div id="list"></div>
     <div id="pg" class="pg"></div>
     <div class="empty" id="empty" hidden>还没有曲目，来投第一首！</div>
@@ -202,11 +203,26 @@ textarea{height:64px;resize:vertical}
 
   function render(items) {
     pageItems = items;
-    var total = pageItems.length;
+    page = 0;
+    renderPage();
+  }
+  function filterList() {
+    var qi = $('q');
+    var q = (qi && qi.value ? qi.value : '').trim().toLowerCase();
+    if (!q) return pageItems;
+    return pageItems.filter(function (it) {
+      return [it.title, it.title_ja, it.artist, it.vocalist].some(function (v) {
+        return String(v || '').toLowerCase().indexOf(q) >= 0;
+      });
+    });
+  }
+  function renderPage() {
+    var arr = filterList();
+    var total = arr.length;
     var pages = Math.max(1, Math.ceil(total / 10));
     if (page > pages - 1) page = pages - 1;
     if (page < 0) page = 0;
-    var slice = pageItems.slice(page * 10, page * 10 + 10);
+    var slice = arr.slice(page * 10, page * 10 + 10);
     var box = $('list');
     $('empty').hidden = total > 0;
     box.innerHTML = '';
@@ -248,14 +264,15 @@ textarea{height:64px;resize:vertical}
 
   function renderPager(total, pages) {
     var pg = $('pg');
+    var qi = $('q'); if (qi) qi.hidden = pages <= 1;
     if (!pg) return;
     if (pages <= 1) { pg.innerHTML = ''; return; }
     pg.innerHTML =
       '<button class="pbtn" id="pgPrev" type="button"' + (page === 0 ? ' disabled' : '') + '>‹ 上一页</button>' +
       '<span class="pinfo">第 ' + (page + 1) + ' / ' + pages + ' 页 · ' + total + ' 首</span>' +
       '<button class="pbtn" id="pgNext" type="button"' + (page >= pages - 1 ? ' disabled' : '') + '>下一页 ›</button>';
-    $('pgPrev').addEventListener('click', function () { if (page > 0) { page--; render(pageItems); } });
-    $('pgNext').addEventListener('click', function () { if (page < pages - 1) { page++; render(pageItems); } });
+    $('pgPrev').addEventListener('click', function () { if (page > 0) { page--; renderPage(); } });
+    $('pgNext').addEventListener('click', function () { if (page < pages - 1) { page++; renderPage(); } });
   }
 
   async function engage(id, kind) {
@@ -296,6 +313,7 @@ textarea{height:64px;resize:vertical}
     if (btn) engage(btn.getAttribute('data-id'), btn.getAttribute('data-k'));
   });
 
+  $('q').addEventListener('input', function () { page = 0; renderPage(); });
   $('tabTop').addEventListener('click', function () { setTab(false); });
   $('tabAll').addEventListener('click', function () { setTab(true); });
   $('btnNew').addEventListener('click', function () { $('formCard').hidden = false; });

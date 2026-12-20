@@ -61,6 +61,8 @@ tr.tot td:first-child{color:var(--accent2)}
 .toast.err{border-color:rgba(255,138,138,.5);color:var(--down)}
 .hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
 textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit;color:var(--ink);margin-top:6px;resize:vertical}
+.q{width:100%;box-sizing:border-box;margin-top:8px;padding:9px 12px;font:inherit;font-size:13px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:10px;outline:none}
+.q:focus{border-color:var(--accent)}
 .pg{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
 .pbtn{font:inherit;font-size:12px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
 .pbtn:disabled{opacity:.4;cursor:default}
@@ -147,12 +149,14 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
 
     <div class="card">
       <div class="lab">投稿审核（待开发者同意）</div>
+      <input id="pQ" class="q" type="search" placeholder="搜索待审核曲目…" hidden>
       <div class="plist" id="pList">加载…</div>
       <div class="pg" id="pgP"></div>
     </div>
 
     <div class="card">
       <div class="lab">曲目管理（全部，可删除）</div>
+      <input id="tQ" class="q" type="search" placeholder="搜索曲目（名/日语名/P主/歌姬）…" hidden>
       <div class="plist" id="tList">加载…</div>
       <div class="pg" id="pgT"></div>
     </div>
@@ -273,11 +277,18 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     pageList('p', pPage, tr.filter(function (t) { return t.status === 'pending'; }), 'pending');
     pageList('t', tPage, tr.filter(function (t) { return t.status !== 'rejected'; }), 'all');
   }
+  function hit(t, q) {
+    return [t.title, t.title_ja, t.artist, t.vocalist].some(function (v) { return String(v || '').toLowerCase().indexOf(q) >= 0; });
+  }
   function pageList(which, page, arr, mode) {
-    var pages = Math.max(1, Math.ceil(arr.length / 10));
+    var qi = which === 'p' ? $('pQ') : $('tQ');
+    var q = (qi && qi.value ? qi.value : '').trim().toLowerCase();
+    var list = q ? arr.filter(function (t) { return hit(t, q); }) : arr;
+    if (qi) qi.hidden = !(list.length > 10);
+    var pages = Math.max(1, Math.ceil(list.length / 10));
     if (page > pages - 1) page = pages - 1;
     if (page < 0) page = 0;
-    var slice = arr.slice(page * 10, page * 10 + 10);
+    var slice = list.slice(page * 10, page * 10 + 10);
     var box = which === 'p' ? $('pList') : $('tList');
     box.innerHTML = slice.length ? slice.map(function (t) { return prow(t, mode); }).join('') : (mode === 'pending' ? '<div class="hint">暂无待审核投稿</div>' : '<div class="hint">暂无曲目</div>');
     var pg = which === 'p' ? $('pgP') : $('pgT');
@@ -285,7 +296,7 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     if (pages <= 1) { pg.innerHTML = ''; return; }
     pg.innerHTML =
       '<button class="pbtn" type="button"' + (page === 0 ? ' disabled' : '') + ' id="' + which + 'Prev">‹ 上一页</button>' +
-      '<span class="pinfo">第 ' + (page + 1) + ' / ' + pages + ' 页 · ' + arr.length + ' 首</span>' +
+      '<span class="pinfo">第 ' + (page + 1) + ' / ' + pages + ' 页 · ' + list.length + ' 首</span>' +
       '<button class="pbtn" type="button"' + (page >= pages - 1 ? ' disabled' : '') + ' id="' + which + 'Next">下一页 ›</button>';
     var pb = which === 'p' ? $('pPrev') : $('tPrev');
     var nb = which === 'p' ? $('pNext') : $('tNext');
@@ -302,6 +313,9 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
       .then(function (j) { toast(j.message || (a === 'approve' ? '已同意' : '已删除')); load(); })
       .catch(function () { toast('网络错误', true); });
   }
+  ['pQ', 'tQ'].forEach(function (id) {
+    $(id).addEventListener('input', function () { if (id === 'pQ') pPage = 0; else tPage = 0; renderTracks(allTracks); });
+  });
   $('btnBulk').addEventListener('click', async function () {
     var lines = $('bulkTxt').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
     if (!lines.length) { toast('请按格式填写，每行一首', true); return; }
