@@ -114,7 +114,7 @@ textarea{height:64px;resize:vertical}
     <div class="empty" id="empty" hidden>还没有曲目，来投第一首！</div>
   </div>
 
-  <div class="note">分值：1播放=100000 · 1点赞=35000 · 1收藏=20000 · 1投币=10000<br>总分 = 播放 + 点赞×2 + 收藏×3 + 投币×4（自动计算）</div>
+  <div class="note">每次点击：播放 +1万 · 点赞 +2万 · 收藏 +3万 · 投币 +4万（总分直接累加，不乘系数）</div>
   <div class="foot">本地标识 · 每日额度 · 周榜更新</div>
 </div>
 <div class="toast" id="toast"></div>
@@ -140,6 +140,7 @@ textarea{height:64px;resize:vertical}
     return String(n);
   }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function cnt(n) { n = n || 0; if (n >= 10000) { var w = n / 10000; return (w % 1 === 0 ? w : w.toFixed(1)) + '万'; } return String(n); }
   function escAttr(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
   var toastEl = $('toast'), toastT = null;

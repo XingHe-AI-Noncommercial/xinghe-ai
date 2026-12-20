@@ -1,4 +1,4 @@
-import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen, safe } from '../_lib.js';
+import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen, COUNT_UNIT, safe } from '../_lib.js';
 
 // GET /api/tracks —— 榜单；?all=1 返回所有已上架（不只 TOP20）
 async function _get({ env, request }) {
@@ -40,7 +40,8 @@ async function _get({ env, request }) {
       id: r.id, title: r.title, title_ja: r.title_ja, artist: r.artist, vocalist: r.vocalist,
       url: r.url, descr: r.descr,
       created_at: r.created_at,
-      plays: r.plays, likes: r.likes, collects: r.collects, coins: r.coins,
+      plays: (r.plays || 0) * COUNT_UNIT, likes: (r.likes || 0) * COUNT_UNIT,
+      collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT,
       points: r.points, rank: r.week_rank, ord: all ? i + 1 : r.week_rank,
       last_rank: lastRank, change, week_change_pct: pct,
       weeks_on: weeksOn, best_rank: bestRank,

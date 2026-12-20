@@ -1,9 +1,11 @@
 // 曲目投稿 · 音乐大厅 —— 共享工具与业务逻辑
-// 分值：1播放=100000 · 1点赞=35000 · 1收藏=20000 · 1投币=10000
-// 总分 = 播放 + 点赞×2 + 收藏×3 + 投币×4（播放/点赞/收藏/投币为换算后的实际值）
+// 规则：每次点击 = 1 万该互动（显示值）；总分直接累加，不乘系数
+// 1播放=10000 · 1点赞=20000 · 1收藏=30000 · 1投币=40000
+// 总分 = 播放次数×10000 + 点赞次数×20000 + 收藏次数×30000 + 投币次数×40000
 
-export const UNIT = { play: 100000, like: 35000, collect: 20000, coin: 10000 };
-export const WEIGHT = { play: 1, like: 2, collect: 3, coin: 4 };
+export const UNIT = { play: 10000, like: 20000, collect: 30000, coin: 40000 };
+export const WEIGHT = { play: 1, like: 1, collect: 1, coin: 1 };
+export const COUNT_UNIT = 10000;  // 每 1 次互动 = 1 万次该互动
 export const DAILY = { play: 10, like: 5, collect: 3, coin: 1 };
 export const TOP_N = 20;
 
