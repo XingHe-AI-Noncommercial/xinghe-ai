@@ -192,3 +192,36 @@ export function safe(handler) {
     catch (e) { return fail((e && e.message) || '内部错误', 500); }
   };
 }
+
+// ---- 共享榜单计算：本周聚合 + 排名 + 周环比/升降/在榜/最高（大厅与管理端通用） ----
+export async function boardRows(env) {
+  const cur = await settle(env);
+  const prev = addDays(cur, -7);
+  const agg = await thisWeekAgg(env, cur);
+  const tracks = (await env.DB.prepare('SELECT * FROM tracks').all()).results || [];
+  const rows = tracks.map(t => ({ ...t, ...(agg[t.id] || { plays: 0, likes: 0, collects: 0, coins: 0, points: 0 }) }));
+  rows.sort((a, b) => b.points - a.points || String(a.created_at).localeCompare(String(b.created_at)));
+  let rank = 0;
+  rows.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
+  for (const r of rows) {
+    const last = await env.DB.prepare('SELECT points, rank FROM weekly_stats WHERE track_id=? AND week_start=?').bind(r.id, prev).first();
+    const lastPoints = last ? last.points : 0;
+    const lastRank = last ? last.rank : null;
+    const pct = lastPoints > 0 ? Math.round(((r.points - lastPoints) / lastPoints) * 100) : (r.points > 0 ? 100 : 0);
+    const hist = await env.DB.prepare('SELECT COUNT(*) c, MIN(rank) m FROM weekly_stats WHERE track_id=? AND rank IS NOT NULL AND rank<=?').bind(r.id, TOP_N).first();
+    r.weeks_on = (hist && hist.c ? hist.c : 0) + 1;
+    r.best_rank = hist && hist.m ? Math.min(hist.m, r.week_rank || Infinity) : r.week_rank;
+    let change;
+    if (r.points === 0) change = 'none';
+    else if (lastRank === null) change = 'new';
+    else if (r.week_rank < lastRank) change = 'up';
+    else if (r.week_rank > lastRank) change = 'down';
+    else change = 'same';
+    r.last_rank = lastRank;
+    r.week_change_pct = pct;
+    r.change = change;
+    r.rank = r.week_rank;
+    r.ord = r.week_rank;
+  }
+  return { cur, prev, rows };
+}

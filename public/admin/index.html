@@ -63,6 +63,11 @@ tr.tot td:first-child{color:var(--accent2)}
 textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit;color:var(--ink);margin-top:6px;resize:vertical}
 .q{width:100%;box-sizing:border-box;margin-top:8px;padding:9px 12px;font:inherit;font-size:13px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:10px;outline:none}
 .q:focus{border-color:var(--accent)}
+.pst{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:12px;color:var(--muted)}
+.pst b{color:var(--ink)}
+.pact.cp{color:var(--accent)}
+.lab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mini{font:inherit;font-size:12px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
 .pg{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
 .pbtn{font:inherit;font-size:12px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
 .pbtn:disabled{opacity:.4;cursor:default}
@@ -155,7 +160,7 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     </div>
 
     <div class="card">
-      <div class="lab">曲目管理（全部，可删除）</div>
+      <div class="lab">曲目管理（全部，可删除）<button id="btnCopy20" class="mini" type="button">📋 复制前 20 名</button></div>
       <input id="tQ" class="q" type="search" placeholder="搜索曲目（名/日语名/P主/歌姬）…" hidden>
       <div class="plist" id="tList">加载…</div>
       <div class="pg" id="pgT"></div>
@@ -262,12 +267,61 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
 
   function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
   function escAttr(v) { return String(v == null ? '' : v).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function cnt(n) { n = Number(n) || 0; return n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + '万' : String(n); }
+  function changeTxt(t) {
+    return t.change === 'new' ? '新上榜' : t.change === 'up' ? '上升' : t.change === 'down' ? '下降' : t.change === 'same' ? '不变' : '暂无周分';
+  }
+  function fmtRow(t) {
+    return [
+      '#' + (t.ord == null ? '—' : t.ord), t.title, t.title_ja || '', t.artist, t.vocalist || '',
+      '播放' + cnt(t.plays), '点赞' + cnt(t.likes), '收藏' + cnt(t.collects), '投币' + cnt(t.coins),
+      '总分' + fmt(t.points), changeTxt(t),
+      '上周#' + (t.last_rank == null ? '—' : t.last_rank),
+      '在榜' + (t.weeks_on || 0) + '周',
+      '最高#' + (t.best_rank == null ? '—' : t.best_rank),
+      '周环比' + (t.week_change_pct == null ? '—' : (t.week_change_pct > 0 ? '+' : '') + t.week_change_pct + '%')
+    ].join(' | ');
+  }
+  function copyText(txt) {
+    var ok = function () { toast('已复制到剪贴板'); };
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) { toast('复制失败，请手动复制', true); }
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, fallback);
+    else fallback();
+  }
+  function copyTrackById(id) {
+    var t = allTracks.filter(function (x) { return x.id === id; })[0];
+    if (t) copyText(fmtRow(t));
+  }
+  function copyTop20() {
+    var top = allTracks.slice(0, 20);
+    if (!top.length) { toast('暂无曲目'); return; }
+    copyText(top.map(fmtRow).join('\n'));
+  }
+
   function prow(t, mode) {
     var badge = t.status === 'pending' ? '<span class="pend">待审核</span>' : t.status === 'rejected' ? '<span class="pend">已拒绝</span>' : '<span class="apv">已上架</span>';
     return '<div class="prow">' +
       '<div class="pt">' + esc(t.title) + (t.title_ja ? ' <small>' + esc(t.title_ja) + '</small>' : '') + badge + '</div>' +
       '<div class="pa">' + (t.vocalist ? esc(t.vocalist) + ' · ' : '') + 'P主 ' + esc(t.artist) + '</div>' +
+      '<div class="pst">' +
+        '<span>本周 <b>#' + (t.ord == null ? '—' : t.ord) + '</b></span>' +
+        '<span>上周 <b>#' + (t.last_rank == null ? '—' : t.last_rank) + '</b></span>' +
+        '<span>' + changeTxt(t) + (t.week_change_pct == null ? '' : ' <b>' + (t.week_change_pct > 0 ? '+' : '') + t.week_change_pct + '%</b>') + '</span>' +
+        '<span>在榜 <b>' + (t.weeks_on || 0) + '周</b></span>' +
+        '<span>最高 <b>#' + (t.best_rank == null ? '—' : t.best_rank) + '</b></span>' +
+        '<span>播放 <b>' + cnt(t.plays) + '</b></span>' +
+        '<span>点赞 <b>' + cnt(t.likes) + '</b></span>' +
+        '<span>收藏 <b>' + cnt(t.collects) + '</b></span>' +
+        '<span>投币 <b>' + cnt(t.coins) + '</b></span>' +
+        '<span>总分 <b>' + fmt(t.points) + '</b></span>' +
+      '</div>' +
       '<div class="pb">' + (mode === 'pending' ? '<button class="pact ok" data-a="approve" data-id="' + escAttr(t.id) + '">✓ 同意</button>' : '') +
+      '<button class="pact cp" data-a="copy" data-id="' + escAttr(t.id) + '">📋 复制</button>' +
       '<button class="pact del" data-a="delete" data-id="' + escAttr(t.id) + '">🗑 删除</button></div></div>';
   }
   var allTracks = [];
@@ -332,8 +386,9 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     } catch (e) { toast('网络错误', true); }
   });
 
-  $('pList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (b) trackAct(b.getAttribute('data-id'), b.getAttribute('data-a')); });
-  $('tList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (b) trackAct(b.getAttribute('data-id'), b.getAttribute('data-a')); });
+  $('pList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (!b) return; var a = b.getAttribute('data-a'); if (a === 'copy') copyTrackById(b.getAttribute('data-id')); else trackAct(b.getAttribute('data-id'), a); });
+  $('tList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (!b) return; var a = b.getAttribute('data-a'); if (a === 'copy') copyTrackById(b.getAttribute('data-id')); else trackAct(b.getAttribute('data-id'), a); });
+  $('btnCopy20').addEventListener('click', copyTop20);
 
   $('btnRefresh').addEventListener('click', function () { toast('刷新中'); load(); });
   $('btnLogout').addEventListener('click', async function () {

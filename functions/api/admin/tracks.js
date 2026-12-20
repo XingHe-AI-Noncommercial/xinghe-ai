@@ -1,12 +1,18 @@
-import { json, fail, readBody, isAdmin, safe } from '../../_lib.js';
+import { json, fail, readBody, isAdmin, COUNT_UNIT, boardRows, safe } from '../../_lib.js';
 
 // GET /api/admin/tracks —— 全部曲目（含待审核/已拒绝），开发者可见
 async function _get(context) {
   if (!(await isAdmin(context.request, context.env))) return json({ ok: false, error: '请先登录后台。' }, 401);
-  const { DB } = context.env;
-  if (!DB) return json({ ok: false, error: '数据库尚未连接。' }, 503);
-  const rows = (await DB.prepare('SELECT id,title,title_ja,artist,vocalist,url,owner_id,created_at,status FROM tracks ORDER BY created_at DESC').all()).results || [];
-  return json({ ok: true, tracks: rows });
+  const { rows } = await boardRows(context.env);
+  const tracks = rows.map(r => ({
+    id: r.id, title: r.title, title_ja: r.title_ja, artist: r.artist, vocalist: r.vocalist,
+    url: r.url, status: r.status, created_at: r.created_at,
+    plays: (r.plays || 0) * COUNT_UNIT, likes: (r.likes || 0) * COUNT_UNIT,
+    collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT,
+    points: r.points, rank: r.rank, ord: r.ord, last_rank: r.last_rank,
+    change: r.change, week_change_pct: r.week_change_pct, weeks_on: r.weeks_on, best_rank: r.best_rank,
+  }));
+  return json({ ok: true, tracks });
 }
 
 // POST /api/admin/tracks —— { action:'approve'|'delete', id }

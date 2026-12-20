@@ -228,8 +228,6 @@ textarea{height:64px;resize:vertical}
     box.innerHTML = '';
     slice.forEach(function (it) {
       var mine = it.owner_id === playerId ? '<span class="mine">我投的</span>' : '';
-      var changeTxt = it.change === 'new' ? '新上榜' : (it.change === 'up' ? '▲' + it.last_rank + '→' + it.rank : it.change === 'down' ? '▼' + it.last_rank + '→' + it.rank : '—');
-      var pct = it.change === 'new' ? '' : '<small>· 周环比 ' + (it.week_change_pct > 0 ? '+' + it.week_change_pct + '%' : it.week_change_pct + '%') + '</small>';
       var acts = KIND.map(function (x) {
         var dis = !voteOpen ? ' disabled' : '';
         return '<button class="act"' + dis + ' data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + (x.k === 'play' ? it.plays : x.k === 'like' ? it.likes : x.k === 'collect' ? it.collects : it.coins) + '</span></button>';
@@ -241,20 +239,7 @@ textarea{height:64px;resize:vertical}
         '<div class="body">' +
           '<div class="t">' + esc(it.title) + (it.title_ja ? ' <small class="ja">' + esc(it.title_ja) + '</small>' : '') + mine + '</div>' +
           '<div class="a">' + (it.vocalist ? esc(it.vocalist) + ' · ' : '') + 'P主 ' + esc(it.artist) + '</div>' +
-          (it.change === 'none'
-            ? '<div class="trend none">暂无周分</div>'
-            : '<div class="trend ' + (it.change === 'new' ? 'new' : it.change === 'up' ? 'up' : it.change === 'down' ? 'down' : 'same') + '">' +
-              (it.change === 'new' ? '新上榜' : it.change === 'up' ? '上升' : it.change === 'down' ? '下降' : '不变') +
-              (it.change !== 'new' && it.last_rank != null ? '（上周 #' + it.last_rank + ' → 本周 #' + it.ord + '）' : '') +
-            '</div>') +
           '<div class="pts">' + fmt(it.points) + ' <small>分</small></div>' +
-          '<div class="meta">' +
-            '<span>本周 <b>#' + it.ord + '</b></span>' +
-            '<span>上周 <b>' + (it.last_rank == null ? '—' : '#' + it.last_rank) + '</b></span>' +
-            '<span>在榜 <b>' + it.weeks_on + '周</b></span>' +
-            '<span>最高 <b>#' + it.best_rank + '</b></span>' +
-            '<span>周环比 <b>' + (it.week_change_pct > 0 ? '+' : '') + it.week_change_pct + '%</b></span>' +
-          '</div>' +
           '<div class="acts">' + acts + '</div>' +
         '</div>';
       box.appendChild(div);
