@@ -5,7 +5,7 @@ async function _get({ env }) {
   const cur = await settle(env);
   const prev = addDays(cur, -7);
   const agg = await thisWeekAgg(env, cur);
-  const tracks = (await env.DB.prepare('SELECT * FROM tracks').all()).results || [];
+  const tracks = (await env.DB.prepare("SELECT * FROM tracks WHERE status='approved'").all()).results || [];
 
   const rows = tracks.map(t => ({
     ...t,
@@ -62,10 +62,10 @@ async function _post({ env, request }) {
   if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await env.DB.prepare('INSERT INTO tracks(id,title,title_ja,artist,vocalist,url,descr,owner_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-    .bind(id, title, title_ja || null, artist, vocalist || null, url, descr || null, player_id, now).run();
+  await env.DB.prepare('INSERT INTO tracks(id,title,title_ja,artist,vocalist,url,descr,owner_id,created_at,status) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, title, title_ja || null, artist, vocalist || null, url, descr || null, player_id, now, 'pending').run();
   await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
-  return json({ ok: true, id });
+  return json({ ok: true, id, pending: true });
 }
 
 export const onRequestGet = safe(_get);

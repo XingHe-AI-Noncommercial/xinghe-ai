@@ -12,8 +12,9 @@ async function _post({ env, request }) {
   if (!KINDS.includes(kind)) return fail('无效互动类型');
   if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
 
-  const track = await env.DB.prepare('SELECT id FROM tracks WHERE id=?').bind(track_id).first();
+  const track = await env.DB.prepare('SELECT id,status FROM tracks WHERE id=?').bind(track_id).first();
   if (!track) return fail('曲目不存在', 404);
+  if (track.status !== 'approved') return fail('曲目尚未上架', 403);
 
   // 投票开关：点赞/收藏/投币属投票类，关闭时禁止（播放不受影响）
   if (kind !== 'play' && !(await isVoteOpen(env))) {

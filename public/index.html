@@ -254,7 +254,7 @@ textarea{height:64px;resize:vertical}
     try {
       var res = await (await fetch('/api/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
       if (res.ok) {
-        toast('投稿成功'); $('formCard').hidden = true;
+        toast('已提交，待开发者同意后上架'); $('formCard').hidden = true;
         $('fTitle').value = ''; $('fTitleJa').value = ''; $('fP').value = ''; $('fVocal').value = ''; $('fUrl').value = ''; $('fDescr').value = '';
         await load();
       } else { toast(res.error || '投稿失败'); }

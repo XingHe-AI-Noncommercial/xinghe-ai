@@ -60,6 +60,17 @@ tr.tot td:first-child{color:var(--accent2)}
 .toast.show{opacity:1}
 .toast.err{border-color:rgba(255,138,138,.5);color:var(--down)}
 .hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
+.plist{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.prow{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+.pt{font-size:13px;font-weight:700}
+.pt small{color:var(--muted);font-weight:600;margin-left:4px}
+.pa{font-size:11px;color:var(--muted);margin-top:2px}
+.pb{display:flex;gap:8px;margin-top:8px}
+.pact{flex:none;cursor:pointer;border-radius:8px;padding:6px 12px;font:inherit;font-size:12px;font-weight:700;border:1px solid var(--line)}
+.pact.ok{background:rgba(99,230,160,.12);color:var(--up);border-color:rgba(99,230,160,.4)}
+.pact.del{background:rgba(255,138,138,.10);color:var(--down);border-color:rgba(255,138,138,.4)}
+.pend{font-size:10px;color:var(--gold);border:1px solid rgba(248,217,149,.4);border-radius:5px;padding:1px 6px;margin-left:6px}
+.apv{font-size:10px;color:var(--up);border:1px solid rgba(99,230,160,.4);border-radius:5px;padding:1px 6px;margin-left:6px}
 .foot{text-align:center;font-size:11px;color:var(--muted)}
 [hidden]{display:none}
 </style>
@@ -120,6 +131,16 @@ tr.tot td:first-child{color:var(--accent2)}
         </tbody>
       </table>
       <div class="hint">分值：1播放=100000 · 1点赞=35000 · 1收藏=20000 · 1投币=10000<br>合计分 = 播放 + 点赞×2 + 收藏×3 + 投币×4</div>
+    </div>
+
+    <div class="card">
+      <div class="lab">投稿审核（待开发者同意）</div>
+      <div class="plist" id="pList">加载…</div>
+    </div>
+
+    <div class="card">
+      <div class="lab">曲目管理（全部，可删除）</div>
+      <div class="plist" id="tList">加载…</div>
     </div>
 
     <div class="row">
@@ -186,7 +207,11 @@ tr.tot td:first-child{color:var(--accent2)}
       var r = await fetch('/api/admin/stats');
       var j = await r.json();
       if (r.ok && j.ok) showDash(j);
-      else showLogin(j.error || '请先登录后台');
+      else { showLogin(j.error || '请先登录后台'); return; }
+      try {
+        var tr = await (await fetch('/api/admin/tracks')).json();
+        if (tr.ok) renderTracks(tr.tracks || []);
+      } catch (e) {}
     } catch (e) { showLogin('无法连接后台，请稍后再试'); }
   }
 
@@ -216,6 +241,31 @@ tr.tot td:first-child{color:var(--accent2)}
     } catch (e) { toast('网络错误', true); }
     btn.disabled = false;
   });
+
+  function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+  function escAttr(v) { return String(v == null ? '' : v).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function prow(t, mode) {
+    var badge = t.status === 'pending' ? '<span class="pend">待审核</span>' : t.status === 'rejected' ? '<span class="pend">已拒绝</span>' : '<span class="apv">已上架</span>';
+    return '<div class="prow">' +
+      '<div class="pt">' + esc(t.title) + (t.title_ja ? ' <small>' + esc(t.title_ja) + '</small>' : '') + badge + '</div>' +
+      '<div class="pa">' + (t.vocalist ? esc(t.vocalist) + ' · ' : '') + 'P主 ' + esc(t.artist) + '</div>' +
+      '<div class="pb">' + (mode === 'pending' ? '<button class="pact ok" data-a="approve" data-id="' + escAttr(t.id) + '">✓ 同意</button>' : '') +
+      '<button class="pact del" data-a="delete" data-id="' + escAttr(t.id) + '">🗑 删除</button></div></div>';
+  }
+  function renderTracks(tr) {
+    var pend = tr.filter(function (t) { return t.status === 'pending'; });
+    var all = tr.filter(function (t) { return t.status !== 'rejected'; });
+    $('pList').innerHTML = pend.length ? pend.map(function (t) { return prow(t, 'pending'); }).join('') : '<div class="hint">暂无待审核投稿</div>';
+    $('tList').innerHTML = all.length ? all.map(function (t) { return prow(t, 'all'); }).join('') : '<div class="hint">暂无曲目</div>';
+  }
+  function trackAct(id, a) {
+    fetch('/api/admin/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: a, id: id }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { toast(j.message || (a === 'approve' ? '已同意' : '已删除')); load(); })
+      .catch(function () { toast('网络错误', true); });
+  }
+  $('pList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (b) trackAct(b.getAttribute('data-id'), b.getAttribute('data-a')); });
+  $('tList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (b) trackAct(b.getAttribute('data-id'), b.getAttribute('data-a')); });
 
   $('btnRefresh').addEventListener('click', function () { toast('刷新中'); load(); });
   $('btnLogout').addEventListener('click', async function () {

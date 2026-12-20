@@ -15,7 +15,8 @@ vocalist   TEXT,
 url        TEXT NOT NULL,
 descr      TEXT,
 owner_id   TEXT NOT NULL,
-created_at TEXT NOT NULL
+created_at TEXT NOT NULL,
+status     TEXT NOT NULL DEFAULT 'approved'
 );
 CREATE INDEX IF NOT EXISTS idx_tracks_created ON tracks(created_at DESC);
 CREATE TABLE IF NOT EXISTS events (
