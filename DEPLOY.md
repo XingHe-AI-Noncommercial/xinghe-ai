@@ -26,8 +26,12 @@ migrations/0001_init.sql   # D1 建表
 
 3. **创建 D1 数据库**：Workers & Pages → D1 → Create database，名字随意（如 `xinghe_hall`）。
 
-4. **运行迁移**：D1 数据库 → Console，粘贴执行 `migrations/0001_init.sql` 全文。
-   （或在本地 `wrangler d1 execute xinghe_hall --remote --file=migrations/0001_init.sql`）
+4. **运行迁移**：
+   - **本地（推荐）**：先把 `wrangler.toml` 里的 `database_id` 换成你 D1 库详情页的 ID，然后
+     `npx wrangler d1 migrations apply xinghe_hall --remote`
+     或 `npx wrangler d1 execute xinghe_hall --remote --file=./migrations/0001_init.sql`
+   - **网页**：D1 数据库 → Console，粘贴 `migrations/0001_init.sql` 全文执行。
+     若报 `No SQL statements detected.`，把开头几行 `--` 注释删掉再粘贴（Console 对注释挑剔）。
 
 5. **绑定 D1**：Pages 项目 → Settings → Functions → D1 database bindings →
    Add binding，**Variable name 填 `DB`**（代码里读 env.DB），选中刚才的数据库 → Save。
