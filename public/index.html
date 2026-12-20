@@ -30,6 +30,8 @@ h1{font-size:26px;font-weight:800;letter-spacing:.5px;background:var(--grad);-we
 .sub{font-size:12px;color:var(--muted);margin-top:-8px;letter-spacing:.4px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px}
 .lab{font-size:12px;color:var(--muted);letter-spacing:.5px;margin-bottom:8px}
+.tab{font:inherit;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer}
+.tab.on{color:var(--accent);border-color:var(--accent);background:rgba(141,141,255,.10)}
 .vtag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.3px;color:var(--down);border:1px solid rgba(255,138,138,.35)}
 .vtag.on{color:var(--up);border-color:rgba(99,230,160,.35)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -107,7 +109,7 @@ textarea{height:64px;resize:vertical}
   </div>
 
   <div class="card">
-    <div class="lab">本周 TOP 20 <span id="voteTag" class="vtag on">投票开放中</span></div>
+    <div class="lab"><span class="tabs"><button class="tab on" id="tabTop" type="button">本周 TOP20</button><button class="tab" id="tabAll" type="button">所有投稿</button></span> <span id="voteTag" class="vtag on">投票开放中</span></div>
     <div id="list"></div>
     <div class="empty" id="empty" hidden>还没有曲目，来投第一首！</div>
   </div>
@@ -152,6 +154,14 @@ textarea{height:64px;resize:vertical}
     }).join('');
   }
 
+  var showAll = false;
+  function setTab(a) {
+    showAll = a;
+    $('tabTop').className = 'tab' + (a ? '' : ' on');
+    $('tabAll').className = 'tab' + (a ? ' on' : '');
+    load();
+  }
+
   async function load() {
     try {
       var mresp = await fetch('/api/me?player_id=' + encodeURIComponent(playerId));
@@ -160,7 +170,7 @@ textarea{height:64px;resize:vertical}
       $('quota').innerHTML = quotaHTML(me);
     } catch (e) { $('quota').innerHTML = '<div class="q">加载失败：' + (e && e.message ? e.message : '网络错误') + '</div>'; }
     try {
-      var res = await (await fetch('/api/tracks')).json();
+      var res = await (await fetch('/api/tracks' + (showAll ? '?all=1' : ''))).json();
       voteOpen = res.vote_open !== false;
       var tag = $('voteTag');
       if (tag) { tag.textContent = voteOpen ? '投票开放中' : '投票已关闭（仅播放）'; tag.className = 'vtag' + (voteOpen ? ' on' : ''); }
@@ -194,17 +204,19 @@ textarea{height:64px;resize:vertical}
       var div = document.createElement('div');
       div.className = 'item';
       div.innerHTML =
-        '<div class="rank"><b>#' + it.rank + '</b><div>' + changeMark(it.change) + '</div></div>' +
+        '<div class="rank"><b>#' + it.ord + '</b></div>' +
         '<div class="body">' +
           '<div class="t">' + esc(it.title) + (it.title_ja ? ' <small class="ja">' + esc(it.title_ja) + '</small>' : '') + mine + '</div>' +
           '<div class="a">' + (it.vocalist ? esc(it.vocalist) + ' · ' : '') + 'P主 ' + esc(it.artist) + '</div>' +
-          '<div class="trend ' + (it.change === 'new' ? 'new' : it.change === 'up' ? 'up' : it.change === 'down' ? 'down' : 'same') + '">' +
-            (it.change === 'new' ? '新上榜' : it.change === 'up' ? '上升' : it.change === 'down' ? '下降' : '不变') +
-            (it.change !== 'new' && it.last_rank != null ? '（上周 #' + it.last_rank + ' → 本周 #' + it.rank + '）' : '') +
-          '</div>' +
+          (it.change === 'none'
+            ? '<div class="trend none">暂无周分</div>'
+            : '<div class="trend ' + (it.change === 'new' ? 'new' : it.change === 'up' ? 'up' : it.change === 'down' ? 'down' : 'same') + '">' +
+              (it.change === 'new' ? '新上榜' : it.change === 'up' ? '上升' : it.change === 'down' ? '下降' : '不变') +
+              (it.change !== 'new' && it.last_rank != null ? '（上周 #' + it.last_rank + ' → 本周 #' + it.ord + '）' : '') +
+            '</div>') +
           '<div class="pts">' + fmt(it.points) + ' <small>分</small></div>' +
           '<div class="meta">' +
-            '<span>本周 <b>#' + it.rank + '</b></span>' +
+            '<span>本周 <b>#' + it.ord + '</b></span>' +
             '<span>上周 <b>' + (it.last_rank == null ? '—' : '#' + it.last_rank) + '</b></span>' +
             '<span>在榜 <b>' + it.weeks_on + '周</b></span>' +
             '<span>最高 <b>#' + it.best_rank + '</b></span>' +
@@ -245,6 +257,8 @@ textarea{height:64px;resize:vertical}
     if (btn) engage(btn.getAttribute('data-id'), btn.getAttribute('data-k'));
   });
 
+  $('tabTop').addEventListener('click', function () { setTab(false); });
+  $('tabAll').addEventListener('click', function () { setTab(true); });
   $('btnNew').addEventListener('click', function () { $('formCard').hidden = false; });
   $('btnCancel').addEventListener('click', function () { $('formCard').hidden = true; });
   $('btnSubmit').addEventListener('click', async function () {

@@ -1,7 +1,8 @@
 import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen, safe } from '../_lib.js';
 
-// GET /api/tracks —— 本周前 20 榜单（含周环比 / 上周排名 / 在榜周数 / 最高排名 / 升降）
-async function _get({ env }) {
+// GET /api/tracks —— 榜单；?all=1 返回所有已上架（不只 TOP20）
+async function _get({ env, request }) {
+  const all = !!(request && new URL(request.url).searchParams.get('all') === '1');
   const cur = await settle(env);
   const prev = addDays(cur, -7);
   const agg = await thisWeekAgg(env, cur);
@@ -16,9 +17,10 @@ async function _get({ env }) {
   let rank = 0;
   rows.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
 
-  const top = rows.filter(r => r.week_rank !== null).slice(0, TOP_N);
+  const list = all ? rows : rows.filter(r => r.week_rank !== null).slice(0, TOP_N);
   const items = [];
-  for (const r of top) {
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
     const last = await env.DB.prepare('SELECT points, rank FROM weekly_stats WHERE track_id=? AND week_start=?').bind(r.id, prev).first();
     const lastPoints = last ? last.points : 0;
     const lastRank = last ? last.rank : null;
@@ -27,22 +29,25 @@ async function _get({ env }) {
       'SELECT COUNT(*) c, MIN(rank) m FROM weekly_stats WHERE track_id=? AND rank IS NOT NULL AND rank<=?'
     ).bind(r.id, TOP_N).first();
     const weeksOn = (hist && hist.c ? hist.c : 0) + 1;
-    const bestRank = hist && hist.m ? Math.min(hist.m, r.week_rank) : r.week_rank;
-    const change = lastRank === null ? 'new'
-      : r.week_rank < lastRank ? 'up'
-      : r.week_rank > lastRank ? 'down' : 'same';
+    const bestRank = hist && hist.m ? Math.min(hist.m, r.week_rank || Infinity) : r.week_rank;
+    let change;
+    if (r.points === 0) change = 'none';
+    else if (lastRank === null) change = 'new';
+    else if (r.week_rank < lastRank) change = 'up';
+    else if (r.week_rank > lastRank) change = 'down';
+    else change = 'same';
     items.push({
       id: r.id, title: r.title, title_ja: r.title_ja, artist: r.artist, vocalist: r.vocalist,
       url: r.url, descr: r.descr,
       created_at: r.created_at,
       plays: r.plays, likes: r.likes, collects: r.collects, coins: r.coins,
-      points: r.points, rank: r.week_rank,
+      points: r.points, rank: r.week_rank, ord: all ? i + 1 : r.week_rank,
       last_rank: lastRank, change, week_change_pct: pct,
       weeks_on: weeksOn, best_rank: bestRank,
     });
   }
   const vote_open = await isVoteOpen(env);
-  return json({ ok: true, vote_open, week_start: cur, total: rows.filter(r => r.points > 0).length, items });
+  return json({ ok: true, vote_open, all, week_start: cur, total: all ? rows.length : rows.filter(r => r.points > 0).length, items });
 }
 
 // POST /api/tracks —— 玩家投稿
