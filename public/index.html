@@ -89,7 +89,7 @@ textarea{height:64px;resize:vertical}
   <div class="sub">玩家投稿 · 周榜 TOP 20 · 周环比</div>
 
   <div class="card">
-    <div class="lab">今日额度（每人每天）</div>
+    <div class="lab">今日额度（每人每天） <span id="devTag" class="vtag on" hidden>开发者 · 测试票无限</span></div>
     <div class="quota" id="quota"><div class="q">加载…</div></div>
     <div class="row"><button class="btn" id="btnNew" type="button">＋ 投稿曲目</button></div>
   </div>
@@ -156,6 +156,7 @@ textarea{height:64px;resize:vertical}
   }
 
   var showAll = false;
+  var isDev = false;
   function setTab(a) {
     showAll = a;
     $('tabTop').className = 'tab' + (a ? '' : ' on');
@@ -164,6 +165,12 @@ textarea{height:64px;resize:vertical}
   }
 
   async function load() {
+    try {
+      var dm = await (await fetch('/api/admin/me')).json();
+      isDev = !!dm.admin;
+      var dt = $('devTag');
+      if (dt) dt.hidden = !isDev;
+    } catch (e) {}
     try {
       var mresp = await fetch('/api/me?player_id=' + encodeURIComponent(playerId));
       var me = await mresp.json();
@@ -230,6 +237,15 @@ textarea{height:64px;resize:vertical}
   }
 
   async function engage(id, kind) {
+    if (isDev) {
+      var useTest = confirm('使用测试票（不增加分数，仅模拟点击后果）？\n确定 = 测试票 ／ 取消 = 正式票');
+      if (useTest) {
+        var nm = (KIND.find(function (x) { return x.k === kind; }) || {}).name;
+        if (kind === 'play') { toast('测试票：播放，打开链接'); window.open(trackUrl(id), '_blank'); }
+        else { toast('测试票：已' + nm + '（不增加分数）'); }
+        return;
+      }
+    }
     var btn = document.querySelector('.act[data-id="' + id + '"][data-k="' + kind + '"]');
     if (btn) btn.disabled = true;
     try {
@@ -269,7 +285,7 @@ textarea{height:64px;resize:vertical}
     try {
       var res = await (await fetch('/api/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
       if (res.ok) {
-        toast('已提交，待开发者同意后上架'); $('formCard').hidden = true;
+        toast(res.pending ? '已提交，待开发者同意后上架' : '开发者投稿，已直接上架'); $('formCard').hidden = true;
         $('fTitle').value = ''; $('fTitleJa').value = ''; $('fP').value = ''; $('fVocal').value = ''; $('fUrl').value = ''; $('fDescr').value = '';
         await load();
       } else { toast(res.error || '投稿失败'); }

@@ -60,6 +60,7 @@ tr.tot td:first-child{color:var(--accent2)}
 .toast.show{opacity:1}
 .toast.err{border-color:rgba(255,138,138,.5);color:var(--down)}
 .hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
+textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit;color:var(--ink);margin-top:6px;resize:vertical}
 .plist{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .prow{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
 .pt{font-size:13px;font-weight:700}
@@ -131,6 +132,13 @@ tr.tot td:first-child{color:var(--accent2)}
         </tbody>
       </table>
       <div class="hint">分值：1播放=100000 · 1点赞=35000 · 1收藏=20000 · 1投币=10000<br>合计分 = 播放 + 点赞×2 + 收藏×3 + 投币×4</div>
+    </div>
+
+    <div class="card">
+      <div class="lab">批量投稿（开发者专用，直接上架）</div>
+      <div class="hint">格式（提前声明）：每行一首，字段用 <b>|</b> 分隔 —— <b>中文名 | 日语名 | P主 | 歌姬 | 链接 | 介绍</b>（日语名/歌姬/介绍可留空；链接须 http(s)://）</div>
+      <textarea id="bulkTxt" rows="5" placeholder="爱言叶|愛言葉|DECO*27|初音ミク|https://example.com/1|一句话介绍"></textarea>
+      <div class="row"><button class="btn" id="btnBulk" type="button">批量投稿</button></div>
     </div>
 
     <div class="card">
@@ -264,6 +272,22 @@ tr.tot td:first-child{color:var(--accent2)}
       .then(function (j) { toast(j.message || (a === 'approve' ? '已同意' : '已删除')); load(); })
       .catch(function () { toast('网络错误', true); });
   }
+  $('btnBulk').addEventListener('click', async function () {
+    var lines = $('bulkTxt').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lines.length) { toast('请按格式填写，每行一首', true); return; }
+    var items = [];
+    for (var i = 0; i < lines.length; i++) {
+      var f = lines[i].split('|').map(function (v) { return v.trim(); });
+      items.push({ title: f[0] || '', title_ja: f[1] || '', artist: f[2] || '', vocalist: f[3] || '', url: f[4] || '', descr: f[5] || '' });
+    }
+    try {
+      var r = await fetch('/api/admin/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'bulk', items: items }) });
+      var j = await r.json();
+      toast(j.message || (j.error || '已提交'));
+      if (j.ok) { $('bulkTxt').value = ''; load(); }
+    } catch (e) { toast('网络错误', true); }
+  });
+
   $('pList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (b) trackAct(b.getAttribute('data-id'), b.getAttribute('data-a')); });
   $('tList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (b) trackAct(b.getAttribute('data-id'), b.getAttribute('data-a')); });
 

@@ -1,4 +1,4 @@
-import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen, COUNT_UNIT, safe } from '../_lib.js';
+import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen, isAdmin, COUNT_UNIT, safe } from '../_lib.js';
 
 // GET /api/tracks —— 榜单；?all=1 返回所有已上架（不只 TOP20）
 async function _get({ env, request }) {
@@ -68,10 +68,12 @@ async function _post({ env, request }) {
   if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  const isDev = await isAdmin(request, env);
+  const status = isDev ? 'approved' : 'pending';
   await env.DB.prepare('INSERT INTO tracks(id,title,title_ja,artist,vocalist,url,descr,owner_id,created_at,status) VALUES(?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, title, title_ja || null, artist, vocalist || null, url, descr || null, player_id, now, 'pending').run();
+    .bind(id, title, title_ja || null, artist, vocalist || null, url, descr || null, player_id, now, status).run();
   await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
-  return json({ ok: true, id, pending: true });
+  return json({ ok: true, id, pending: !isDev, admin: isDev });
 }
 
 export const onRequestGet = safe(_get);

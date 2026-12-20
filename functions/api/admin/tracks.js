@@ -17,11 +17,27 @@ async function _post(context) {
   const body = await readBody(context.request);
   const action = body?.action;
   const id = String(body?.id || '');
-  if (!id || !['approve', 'delete'].includes(action)) return fail('参数不正确');
+  if (!['approve', 'delete', 'bulk'].includes(action)) return fail('参数不正确');
+  if (action !== 'bulk' && !id) return fail('参数不正确');
   if (action === 'approve') {
     const r = await DB.prepare("UPDATE tracks SET status='approved' WHERE id=?").bind(id).run();
     if (!r.meta || r.meta.changes === 0) return fail('曲目不存在');
     return json({ ok: true, message: '已同意上架。' });
+  }
+  if (action === 'bulk') {
+    const items = Array.isArray(body.items) ? body.items : [];
+    let added = 0;
+    for (const it of items.slice(0, 200)) {
+      const ti = String(it.title || '').trim();
+      const ar = String(it.artist || '').trim();
+      const ur = String(it.url || '').trim();
+      if (!ti || !ar || !/^https?:\/\//i.test(ur)) continue;
+      if (ti.length > 100 || String(it.title_ja || '').length > 100 || ar.length > 60 || String(it.vocalist || '').length > 60 || ur.length > 500) continue;
+      await DB.prepare('INSERT INTO tracks(id,title,title_ja,artist,vocalist,url,descr,owner_id,created_at,status) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .bind(crypto.randomUUID(), ti, it.title_ja || null, ar, it.vocalist || null, ur, it.descr || null, 'admin', new Date().toISOString(), 'approved').run();
+      added++;
+    }
+    return json({ ok: true, message: '批量导入 ' + added + ' 首（全部直接上架）。', added });
   }
   // delete：同时清理该曲目的互动流水
   await DB.prepare('DELETE FROM events WHERE track_id=?').bind(id).run();
