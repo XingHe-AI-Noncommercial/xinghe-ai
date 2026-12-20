@@ -1,8 +1,8 @@
-import { json, fail, DAILY, todayStartIso, isVoteOpen } from '../_lib.js';
+import { json, fail, DAILY, todayStartIso, isVoteOpen, safe } from '../_lib.js';
 
 // POST /api/engage —— 播放 / 点赞 / 收藏 / 投币（每人每天限额）
 // body: { track_id, player_id, kind: 'play'|'like'|'collect'|'coin' }
-export async function onRequestPost({ env, request }) {
+async function _post({ env, request }) {
   let body;
   try { body = await request.json(); } catch { return fail('无效请求'); }
   const KINDS = ['play', 'like', 'collect', 'coin'];
@@ -37,3 +37,5 @@ export async function onRequestPost({ env, request }) {
 
   return json({ ok: true, used: used + 1, limit, left: limit - used - 1 });
 }
+
+export const onRequestPost = safe(_post);

@@ -176,3 +176,12 @@ export async function setSetting(env, key, value) {
 export async function isVoteOpen(env) {
   return (await getSetting(env, 'vote_open')) !== '0';
 }
+
+
+// 统一错误处理：DB 未绑定 / 表不存在等异常 → 返回 JSON 500，而不是非 JSON 的 500
+export function safe(handler) {
+  return async (ctx) => {
+    try { return await handler(ctx); }
+    catch (e) { return fail((e && e.message) || '内部错误', 500); }
+  };
+}

@@ -1,7 +1,7 @@
-import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen } from '../_lib.js';
+import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen, safe } from '../_lib.js';
 
 // GET /api/tracks —— 本周前 20 榜单（含周环比 / 上周排名 / 在榜周数 / 最高排名 / 升降）
-export async function onRequestGet({ env }) {
+async function _get({ env }) {
   const cur = await settle(env);
   const prev = addDays(cur, -7);
   const agg = await thisWeekAgg(env, cur);
@@ -45,7 +45,7 @@ export async function onRequestGet({ env }) {
 }
 
 // POST /api/tracks —— 玩家投稿
-export async function onRequestPost({ env, request }) {
+async function _post({ env, request }) {
   let body;
   try { body = await request.json(); } catch { return fail('无效请求'); }
   const title = String(body.title || '').trim();
@@ -64,3 +64,6 @@ export async function onRequestPost({ env, request }) {
   await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
   return json({ ok: true, id });
 }
+
+export const onRequestGet = safe(_get);
+export const onRequestPost = safe(_post);

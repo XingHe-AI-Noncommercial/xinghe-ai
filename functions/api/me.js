@@ -1,7 +1,7 @@
-import { json, fail, DAILY, todayStartIso } from '../_lib.js';
+import { json, fail, DAILY, todayStartIso, safe } from '../_lib.js';
 
 // GET /api/me?player_id=xxx —— 今日各互动已用 / 限额 / 剩余
-export async function onRequestGet({ env, request }) {
+async function _get({ env, request }) {
   const url = new URL(request.url);
   const player_id = (url.searchParams.get('player_id') || '').trim();
   if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
@@ -19,3 +19,5 @@ export async function onRequestGet({ env, request }) {
   }
   return json({ ok: true, used: any, daily });
 }
+
+export const onRequestGet = safe(_get);

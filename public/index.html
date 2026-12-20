@@ -146,16 +146,22 @@ textarea{height:64px;resize:vertical}
 
   async function load() {
     try {
-      var me = await (await fetch('/api/me?player_id=' + encodeURIComponent(playerId))).json();
+      var mresp = await fetch('/api/me?player_id=' + encodeURIComponent(playerId));
+      var me = await mresp.json();
+      if (!me || !me.daily) throw new Error((me && me.error) || ('HTTP ' + mresp.status));
       $('quota').innerHTML = quotaHTML(me);
-    } catch (e) { $('quota').innerHTML = '<div class="q">加载失败</div>'; }
+    } catch (e) { $('quota').innerHTML = '<div class="q">加载失败：' + (e && e.message ? e.message : '网络错误') + '</div>'; }
     try {
       var res = await (await fetch('/api/tracks')).json();
       voteOpen = res.vote_open !== false;
       var tag = $('voteTag');
       if (tag) { tag.textContent = voteOpen ? '投票开放中' : '投票已关闭（仅播放）'; tag.className = 'vtag' + (voteOpen ? ' on' : ''); }
       render(res.items || []);
-    } catch (e) { render([]); }
+    } catch (e) {
+      render([]);
+      var tag2 = $('voteTag');
+      if (tag2) { tag2.textContent = '榜单加载失败'; tag2.className = 'vtag'; }
+    }
   }
 
   function changeMark(c) {
