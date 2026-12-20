@@ -231,7 +231,7 @@ textarea{height:64px;resize:vertical}
       var changeTxt = it.change === 'new' ? '新上榜' : (it.change === 'up' ? '▲' + it.last_rank + '→' + it.rank : it.change === 'down' ? '▼' + it.last_rank + '→' + it.rank : '—');
       var pct = it.change === 'new' ? '' : '<small>· 周环比 ' + (it.week_change_pct > 0 ? '+' + it.week_change_pct + '%' : it.week_change_pct + '%') + '</small>';
       var acts = KIND.map(function (x) {
-        var dis = (x.k !== 'play' && !voteOpen) ? ' disabled' : '';
+        var dis = !voteOpen ? ' disabled' : '';
         return '<button class="act"' + dis + ' data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + (x.k === 'play' ? it.plays : x.k === 'like' ? it.likes : x.k === 'collect' ? it.collects : it.coins) + '</span></button>';
       }).join('');
       var div = document.createElement('div');
@@ -292,7 +292,7 @@ textarea{height:64px;resize:vertical}
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ track_id: id, player_id: playerId, kind: kind })
       })).json();
-      if (res.vote_closed) { toast('投票已关闭，仅可播放'); }
+      if (res.vote_closed) { toast('投票已关闭，暂不能互动'); }
       else if (res.limited) { toast('今日' + (KIND.find(function (x) { return x.k === kind; }) || {}).name + '额度已用完'); }
       else if (res.ok) {
         if (kind === 'play') { toast('已记播放，打开链接'); window.open(trackUrl(id), '_blank'); }

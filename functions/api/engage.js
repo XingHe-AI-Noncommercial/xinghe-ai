@@ -16,8 +16,8 @@ async function _post({ env, request }) {
   if (!track) return fail('曲目不存在', 404);
   if (track.status !== 'approved') return fail('曲目尚未上架', 403);
 
-  // 投票开关：点赞/收藏/投币属投票类，关闭时禁止（播放不受影响）
-  if (kind !== 'play' && !(await isVoteOpen(env))) {
+  // 投票开关：关闭时所有互动（含播放）禁止
+  if (!(await isVoteOpen(env))) {
     return json({ ok: false, vote_closed: true, error: '投票已关闭' }, 403);
   }
 
