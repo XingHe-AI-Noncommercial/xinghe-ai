@@ -181,7 +181,12 @@ export async function isVoteOpen(env) {
 // 统一错误处理：DB 未绑定 / 表不存在等异常 → 返回 JSON 500，而不是非 JSON 的 500
 export function safe(handler) {
   return async (ctx) => {
-    try { return await handler(ctx); }
+    try {
+      if (!ctx.env || !ctx.env.DB) {
+        return fail('数据库未连接：请在 Pages Settings → Functions → D1 database bindings 添加绑定，变量名填 DB，然后重新部署', 503);
+      }
+      return await handler(ctx);
+    }
     catch (e) { return fail((e && e.message) || '内部错误', 500); }
   };
 }
