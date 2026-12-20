@@ -61,6 +61,10 @@ tr.tot td:first-child{color:var(--accent2)}
 .toast.err{border-color:rgba(255,138,138,.5);color:var(--down)}
 .hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
 textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit;color:var(--ink);margin-top:6px;resize:vertical}
+.pg{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
+.pbtn{font:inherit;font-size:12px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
+.pbtn:disabled{opacity:.4;cursor:default}
+.pinfo{font-size:11.5px;color:var(--muted)}
 .plist{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .prow{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
 .pt{font-size:13px;font-weight:700}
@@ -144,11 +148,13 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     <div class="card">
       <div class="lab">投稿审核（待开发者同意）</div>
       <div class="plist" id="pList">加载…</div>
+      <div class="pg" id="pgP"></div>
     </div>
 
     <div class="card">
       <div class="lab">曲目管理（全部，可删除）</div>
       <div class="plist" id="tList">加载…</div>
+      <div class="pg" id="pgT"></div>
     </div>
 
     <div class="row">
@@ -260,11 +266,35 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
       '<div class="pb">' + (mode === 'pending' ? '<button class="pact ok" data-a="approve" data-id="' + escAttr(t.id) + '">✓ 同意</button>' : '') +
       '<button class="pact del" data-a="delete" data-id="' + escAttr(t.id) + '">🗑 删除</button></div></div>';
   }
+  var allTracks = [];
+  var pPage = 0, tPage = 0;
   function renderTracks(tr) {
-    var pend = tr.filter(function (t) { return t.status === 'pending'; });
-    var all = tr.filter(function (t) { return t.status !== 'rejected'; });
-    $('pList').innerHTML = pend.length ? pend.map(function (t) { return prow(t, 'pending'); }).join('') : '<div class="hint">暂无待审核投稿</div>';
-    $('tList').innerHTML = all.length ? all.map(function (t) { return prow(t, 'all'); }).join('') : '<div class="hint">暂无曲目</div>';
+    allTracks = tr;
+    pageList('p', pPage, tr.filter(function (t) { return t.status === 'pending'; }), 'pending');
+    pageList('t', tPage, tr.filter(function (t) { return t.status !== 'rejected'; }), 'all');
+  }
+  function pageList(which, page, arr, mode) {
+    var pages = Math.max(1, Math.ceil(arr.length / 10));
+    if (page > pages - 1) page = pages - 1;
+    if (page < 0) page = 0;
+    var slice = arr.slice(page * 10, page * 10 + 10);
+    var box = which === 'p' ? $('pList') : $('tList');
+    box.innerHTML = slice.length ? slice.map(function (t) { return prow(t, mode); }).join('') : (mode === 'pending' ? '<div class="hint">暂无待审核投稿</div>' : '<div class="hint">暂无曲目</div>');
+    var pg = which === 'p' ? $('pgP') : $('pgT');
+    if (!pg) return;
+    if (pages <= 1) { pg.innerHTML = ''; return; }
+    pg.innerHTML =
+      '<button class="pbtn" type="button"' + (page === 0 ? ' disabled' : '') + ' id="' + which + 'Prev">‹ 上一页</button>' +
+      '<span class="pinfo">第 ' + (page + 1) + ' / ' + pages + ' 页 · ' + arr.length + ' 首</span>' +
+      '<button class="pbtn" type="button"' + (page >= pages - 1 ? ' disabled' : '') + ' id="' + which + 'Next">下一页 ›</button>';
+    var pb = which === 'p' ? $('pPrev') : $('tPrev');
+    var nb = which === 'p' ? $('pNext') : $('tNext');
+    if (pb) pb.addEventListener('click', function () {
+      if (which === 'p' ? pPage > 0 : tPage > 0) { if (which === 'p') pPage--; else tPage--; renderTracks(allTracks); }
+    });
+    if (nb) nb.addEventListener('click', function () {
+      if (which === 'p' ? pPage < pages - 1 : tPage < pages - 1) { if (which === 'p') pPage++; else tPage++; renderTracks(allTracks); }
+    });
   }
   function trackAct(id, a) {
     fetch('/api/admin/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: a, id: id }) })

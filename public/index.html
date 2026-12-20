@@ -111,6 +111,7 @@ textarea{height:64px;resize:vertical}
   <div class="card">
     <div class="lab"><span class="tabs"><button class="tab on" id="tabTop" type="button">本周 TOP20</button><button class="tab" id="tabAll" type="button">所有投稿</button></span> <span id="voteTag" class="vtag on">投票开放中</span></div>
     <div id="list"></div>
+    <div id="pg" class="pg"></div>
     <div class="empty" id="empty" hidden>还没有曲目，来投第一首！</div>
   </div>
 
@@ -157,8 +158,10 @@ textarea{height:64px;resize:vertical}
 
   var showAll = false;
   var isDev = false;
+  var page = 0;
+  var pageItems = [];
   function setTab(a) {
-    showAll = a;
+    showAll = a; page = 0;
     $('tabTop').className = 'tab' + (a ? '' : ' on');
     $('tabAll').className = 'tab' + (a ? ' on' : '');
     load();
@@ -198,10 +201,16 @@ textarea{height:64px;resize:vertical}
   }
 
   function render(items) {
+    pageItems = items;
+    var total = pageItems.length;
+    var pages = Math.max(1, Math.ceil(total / 10));
+    if (page > pages - 1) page = pages - 1;
+    if (page < 0) page = 0;
+    var slice = pageItems.slice(page * 10, page * 10 + 10);
     var box = $('list');
-    $('empty').hidden = items.length > 0;
+    $('empty').hidden = total > 0;
     box.innerHTML = '';
-    items.forEach(function (it) {
+    slice.forEach(function (it) {
       var mine = it.owner_id === playerId ? '<span class="mine">我投的</span>' : '';
       var changeTxt = it.change === 'new' ? '新上榜' : (it.change === 'up' ? '▲' + it.last_rank + '→' + it.rank : it.change === 'down' ? '▼' + it.last_rank + '→' + it.rank : '—');
       var pct = it.change === 'new' ? '' : '<small>· 周环比 ' + (it.week_change_pct > 0 ? '+' + it.week_change_pct + '%' : it.week_change_pct + '%') + '</small>';
@@ -234,6 +243,19 @@ textarea{height:64px;resize:vertical}
         '</div>';
       box.appendChild(div);
     });
+    renderPager(total, pages);
+  }
+
+  function renderPager(total, pages) {
+    var pg = $('pg');
+    if (!pg) return;
+    if (pages <= 1) { pg.innerHTML = ''; return; }
+    pg.innerHTML =
+      '<button class="pbtn" id="pgPrev" type="button"' + (page === 0 ? ' disabled' : '') + '>‹ 上一页</button>' +
+      '<span class="pinfo">第 ' + (page + 1) + ' / ' + pages + ' 页 · ' + total + ' 首</span>' +
+      '<button class="pbtn" id="pgNext" type="button"' + (page >= pages - 1 ? ' disabled' : '') + '>下一页 ›</button>';
+    $('pgPrev').addEventListener('click', function () { if (page > 0) { page--; render(pageItems); } });
+    $('pgNext').addEventListener('click', function () { if (page < pages - 1) { page++; render(pageItems); } });
   }
 
   async function engage(id, kind) {
