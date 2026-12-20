@@ -9,7 +9,9 @@ created_at TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS tracks (
 id         TEXT PRIMARY KEY,
 title      TEXT NOT NULL,
+title_ja   TEXT,
 artist     TEXT NOT NULL,
+vocalist   TEXT,
 url        TEXT NOT NULL,
 descr      TEXT,
 owner_id   TEXT NOT NULL,

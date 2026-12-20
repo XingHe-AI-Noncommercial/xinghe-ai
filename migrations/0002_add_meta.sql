@@ -1,0 +1,2 @@
+ALTER TABLE tracks ADD COLUMN title_ja TEXT;
+ALTER TABLE tracks ADD COLUMN vocalist TEXT;

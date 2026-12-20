@@ -28,6 +28,7 @@ migrations/0001_init.sql   # D1 建表
 
 4. **运行迁移**：D1 数据库 → Console，粘贴 `migrations/0001_init.sql` 全文执行（已去掉全部注释，直接贴即可）。
    若库里已有数据、不想清空，只执行末尾 `settings` 建表 + 插入那两条。
+   **若之前已建过表**（tracks 没有 `title_ja` / `vocalist` 列），再执行一次 `migrations/0002_add_meta.sql`（ALTER 补列）。
 
 5. **绑定 D1**：Pages 项目 → Settings → Functions → D1 database bindings →
    Add binding，**Variable name 填 `DB`**（代码里读 env.DB），选中刚才的数据库 → Save。
@@ -48,3 +49,4 @@ migrations/0001_init.sql   # D1 建表
 - 总分 = 播放 + 点赞×2 + 收藏×3 + 投币×4
 - 周榜：周一 00:00（UTC）为一周起点；历史周自动结算到 `weekly_stats`
 - 榜单字段：本周排名 / 上周排名 / 周环比 / 在榜周数 / 在榜最高排名 / 升降(▲▼—N)
+- 投稿字段：中文名 * · 日语名 · P主 * · 歌姬 · 链接 * · 介绍（日语名 / 歌姬可选）

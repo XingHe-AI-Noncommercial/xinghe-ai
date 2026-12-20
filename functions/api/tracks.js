@@ -32,7 +32,8 @@ async function _get({ env }) {
       : r.week_rank < lastRank ? 'up'
       : r.week_rank > lastRank ? 'down' : 'same';
     items.push({
-      id: r.id, title: r.title, artist: r.artist, url: r.url, descr: r.descr,
+      id: r.id, title: r.title, title_ja: r.title_ja, artist: r.artist, vocalist: r.vocalist,
+      url: r.url, descr: r.descr,
       created_at: r.created_at,
       plays: r.plays, likes: r.likes, collects: r.collects, coins: r.coins,
       points: r.points, rank: r.week_rank,
@@ -52,15 +53,17 @@ async function _post({ env, request }) {
   const artist = String(body.artist || '').trim();
   const url = String(body.url || '').trim();
   const descr = String(body.descr || '').trim();
+  const title_ja = String(body.title_ja || '').trim();
+  const vocalist = String(body.vocalist || '').trim();
   const player_id = String(body.player_id || '').trim();
   if (!title || !artist || !url) return fail('曲目名、作者、链接不能为空');
   if (!/^https?:\/\//i.test(url)) return fail('链接需以 http(s):// 开头');
-  if (title.length > 100 || artist.length > 60 || url.length > 500 || descr.length > 500) return fail('内容过长');
+  if (title.length > 100 || title_ja.length > 100 || artist.length > 60 || vocalist.length > 60 || url.length > 500 || descr.length > 500) return fail('内容过长');
   if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await env.DB.prepare('INSERT INTO tracks(id,title,artist,url,descr,owner_id,created_at) VALUES(?,?,?,?,?,?,?)')
-    .bind(id, title, artist, url, descr || null, player_id, now).run();
+  await env.DB.prepare('INSERT INTO tracks(id,title,title_ja,artist,vocalist,url,descr,owner_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    .bind(id, title, title_ja || null, artist, vocalist || null, url, descr || null, player_id, now).run();
   await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
   return json({ ok: true, id });
 }

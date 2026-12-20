@@ -59,6 +59,12 @@ textarea{height:64px;resize:vertical}
 .t{font-size:15px;font-weight:700;word-break:break-word}
 .t .mine{font-size:9px;color:var(--accent);border:1px solid var(--accent);border-radius:5px;padding:1px 4px;vertical-align:2px;margin-left:5px}
 .a{font-size:12px;color:var(--muted);margin-top:1px;word-break:break-word}
+.ja{font-size:10px;color:var(--muted);font-weight:600;margin-left:4px}
+.trend{display:inline-block;margin-top:3px;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:6px}
+.trend.up{color:var(--up);background:rgba(99,230,160,.10)}
+.trend.down{color:var(--down);background:rgba(255,138,138,.10)}
+.trend.same{color:var(--muted);background:rgba(255,255,255,.05)}
+.trend.new{color:var(--gold);background:rgba(248,217,149,.10)}
 .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:5px;font-size:10.5px;color:var(--muted)}
 .meta b{color:var(--accent2);font-weight:700}
 .pts{font-size:14px;font-weight:800;color:var(--accent2);margin-top:5px}
@@ -88,8 +94,10 @@ textarea{height:64px;resize:vertical}
 
   <div class="card" id="formCard" hidden>
     <div class="lab">投稿曲目</div>
-    <input id="fTitle" placeholder="曲目名 *" maxlength="100">
-    <input id="fArtist" placeholder="作者 / 歌手 *" maxlength="60">
+    <input id="fTitle" placeholder="曲目名（中文）*" maxlength="100">
+    <input id="fTitleJa" placeholder="日语名（例：愛のしずく）" maxlength="100">
+    <input id="fP" placeholder="P主（例：wowaka）*" maxlength="60">
+    <input id="fVocal" placeholder="歌姬（例：初音ミク）" maxlength="60">
     <input id="fUrl" placeholder="播放链接（B站 / 网易云 / 网盘等）http(s):// *" maxlength="500">
     <textarea id="fDescr" placeholder="一句话介绍（可选）" maxlength="500"></textarea>
     <div class="row">
@@ -188,13 +196,19 @@ textarea{height:64px;resize:vertical}
       div.innerHTML =
         '<div class="rank"><b>#' + it.rank + '</b><div>' + changeMark(it.change) + '</div></div>' +
         '<div class="body">' +
-          '<div class="t">' + esc(it.title) + mine + '</div>' +
-          '<div class="a">' + esc(it.artist) + '</div>' +
-          '<div class="pts">' + fmt(it.points) + ' <small>分</small>' + pct + '</div>' +
+          '<div class="t">' + esc(it.title) + (it.title_ja ? ' <small class="ja">' + esc(it.title_ja) + '</small>' : '') + mine + '</div>' +
+          '<div class="a">' + (it.vocalist ? esc(it.vocalist) + ' · ' : '') + 'P主 ' + esc(it.artist) + '</div>' +
+          '<div class="trend ' + (it.change === 'new' ? 'new' : it.change === 'up' ? 'up' : it.change === 'down' ? 'down' : 'same') + '">' +
+            (it.change === 'new' ? '新上榜' : it.change === 'up' ? '上升' : it.change === 'down' ? '下降' : '不变') +
+            (it.change !== 'new' && it.last_rank != null ? '（上周 #' + it.last_rank + ' → 本周 #' + it.rank + '）' : '') +
+          '</div>' +
+          '<div class="pts">' + fmt(it.points) + ' <small>分</small></div>' +
           '<div class="meta">' +
+            '<span>本周 <b>#' + it.rank + '</b></span>' +
             '<span>上周 <b>' + (it.last_rank == null ? '—' : '#' + it.last_rank) + '</b></span>' +
-            '<span>上榜 <b>' + it.weeks_on + '周</b></span>' +
+            '<span>在榜 <b>' + it.weeks_on + '周</b></span>' +
             '<span>最高 <b>#' + it.best_rank + '</b></span>' +
+            '<span>周环比 <b>' + (it.week_change_pct > 0 ? '+' : '') + it.week_change_pct + '%</b></span>' +
           '</div>' +
           '<div class="acts">' + acts + '</div>' +
         '</div>';
@@ -234,14 +248,14 @@ textarea{height:64px;resize:vertical}
   $('btnNew').addEventListener('click', function () { $('formCard').hidden = false; });
   $('btnCancel').addEventListener('click', function () { $('formCard').hidden = true; });
   $('btnSubmit').addEventListener('click', async function () {
-    var body = { title: $('fTitle').value.trim(), artist: $('fArtist').value.trim(), url: $('fUrl').value.trim(), descr: $('fDescr').value.trim(), player_id: playerId };
-    if (!body.title || !body.artist || !body.url) { toast('曲目名、作者、链接不能为空'); return; }
+    var body = { title: $('fTitle').value.trim(), title_ja: $('fTitleJa').value.trim(), artist: $('fP').value.trim(), vocalist: $('fVocal').value.trim(), url: $('fUrl').value.trim(), descr: $('fDescr').value.trim(), player_id: playerId };
+    if (!body.title || !body.artist || !body.url) { toast('曲目名、P主、链接不能为空'); return; }
     $('btnSubmit').disabled = true;
     try {
       var res = await (await fetch('/api/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
       if (res.ok) {
         toast('投稿成功'); $('formCard').hidden = true;
-        $('fTitle').value = ''; $('fArtist').value = ''; $('fUrl').value = ''; $('fDescr').value = '';
+        $('fTitle').value = ''; $('fTitleJa').value = ''; $('fP').value = ''; $('fVocal').value = ''; $('fUrl').value = ''; $('fDescr').value = '';
         await load();
       } else { toast(res.error || '投稿失败'); }
     } catch (e) { toast('网络错误'); }
