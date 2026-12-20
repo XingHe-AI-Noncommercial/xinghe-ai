@@ -1,0 +1,46 @@
+# 曲目大厅（xinghe-ai）· Cloudflare Pages 部署
+
+曲目投稿 + 音乐大厅周榜。前端静态页 + Pages Functions + D1。
+
+## 项目结构
+```
+public/            # 静态站点（index.html）
+functions/         # Pages Functions（API + 域守卫）
+  _lib.js          # 共享：分值/限额/周计算/结算
+  _middleware.js   # 域守卫
+  api/tracks.js    # 榜单 + 投稿
+  api/engage.js    # 播放/点赞/收藏/投币（每日限额）
+  api/me.js        # 今日额度
+migrations/0001_init.sql   # D1 建表
+```
+
+## 部署步骤
+
+1. **上传代码**：推送到 GitHub 仓库 `XingHe-AI-Noncommercial/xinghe-ai`（main 分支）。
+
+2. **创建 Pages 项目**：Cloudflare Dashboard → Workers & Pages → Create → Pages →
+   Connect to Git → 选 `xinghe-ai` 仓库。
+   - Build command：**留空**（无构建）
+   - Build output directory：**`public`**
+   - 部署。
+
+3. **创建 D1 数据库**：Workers & Pages → D1 → Create database，名字随意（如 `xinghe_hall`）。
+
+4. **运行迁移**：D1 数据库 → Console，粘贴执行 `migrations/0001_init.sql` 全文。
+   （或在本地 `wrangler d1 execute xinghe_hall --remote --file=migrations/0001_init.sql`）
+
+5. **绑定 D1**：Pages 项目 → Settings → Functions → D1 database bindings →
+   Add binding，**Variable name 填 `DB`**（代码里读 env.DB），选中刚才的数据库 → Save。
+
+6. **重新部署**：Deployments → 重新部署（让绑定生效）。
+
+7. **绑定自定义域名**（可选）：Pages → Custom domains → 添加 `xingheai.dpdns.org`。
+   域守卫在 `functions/_middleware.js` 的 `ALLOWED`，默认允许 `xingheai.dpdns.org` 与
+   `www.xingheai.dpdns.org`，`*.pages.dev` 与 localhost 始终放行；换域名就改这个数组。
+
+## 规则速查
+- 每人每天：播放 10 · 点赞 5 · 收藏 3 · 投币 1
+- 分值：1播放=100000 · 1点赞=35000 · 1收藏=20000 · 1投币=10000
+- 总分 = 播放 + 点赞×2 + 收藏×3 + 投币×4
+- 周榜：周一 00:00（UTC）为一周起点；历史周自动结算到 `weekly_stats`
+- 榜单字段：本周排名 / 上周排名 / 周环比 / 在榜周数 / 在榜最高排名 / 升降(▲▼—N)

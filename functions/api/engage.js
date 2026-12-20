@@ -1,0 +1,34 @@
+import { json, fail, DAILY, todayStartIso } from '../_lib.js';
+
+// POST /api/engage —— 播放 / 点赞 / 收藏 / 投币（每人每天限额）
+// body: { track_id, player_id, kind: 'play'|'like'|'collect'|'coin' }
+export async function onRequestPost({ env, request }) {
+  let body;
+  try { body = await request.json(); } catch { return fail('无效请求'); }
+  const KINDS = ['play', 'like', 'collect', 'coin'];
+  const track_id = String(body.track_id || '').trim();
+  const player_id = String(body.player_id || '').trim();
+  const kind = String(body.kind || '').trim();
+  if (!KINDS.includes(kind)) return fail('无效互动类型');
+  if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
+
+  const track = await env.DB.prepare('SELECT id FROM tracks WHERE id=?').bind(track_id).first();
+  if (!track) return fail('曲目不存在', 404);
+
+  const dayStart = todayStartIso();
+  const usedRow = await env.DB.prepare(
+    'SELECT COUNT(*) c FROM events WHERE player_id=? AND kind=? AND created_at>=?'
+  ).bind(player_id, kind, dayStart).first();
+  const used = usedRow && usedRow.c ? usedRow.c : 0;
+  const limit = DAILY[kind];
+  if (used >= limit) {
+    return json({ ok: false, limited: true, used, limit, error: '今日额度已用完' }, 429);
+  }
+
+  const now = new Date().toISOString();
+  await env.DB.prepare('INSERT INTO events(track_id,player_id,kind,created_at) VALUES(?,?,?,?)')
+    .bind(track_id, player_id, kind, now).run();
+  await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
+
+  return json({ ok: true, used: used + 1, limit, left: limit - used - 1 });
+}

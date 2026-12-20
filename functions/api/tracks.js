@@ -1,0 +1,65 @@
+import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N } from '../_lib.js';
+
+// GET /api/tracks —— 本周前 20 榜单（含周环比 / 上周排名 / 在榜周数 / 最高排名 / 升降）
+export async function onRequestGet({ env }) {
+  const cur = await settle(env);
+  const prev = addDays(cur, -7);
+  const agg = await thisWeekAgg(env, cur);
+  const tracks = (await env.DB.prepare('SELECT * FROM tracks').all()).results || [];
+
+  const rows = tracks.map(t => ({
+    ...t,
+    ...(agg[t.id] || { plays: 0, likes: 0, collects: 0, coins: 0, points: 0 }),
+  }));
+  // 排序并给本周排名（只有 points>0 才算名次）
+  rows.sort((a, b) => b.points - a.points || String(a.created_at).localeCompare(String(b.created_at)));
+  let rank = 0;
+  rows.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
+
+  const top = rows.filter(r => r.week_rank !== null).slice(0, TOP_N);
+  const items = [];
+  for (const r of top) {
+    const last = await env.DB.prepare('SELECT points, rank FROM weekly_stats WHERE track_id=? AND week_start=?').bind(r.id, prev).first();
+    const lastPoints = last ? last.points : 0;
+    const lastRank = last ? last.rank : null;
+    const pct = lastPoints > 0 ? Math.round(((r.points - lastPoints) / lastPoints) * 100) : (r.points > 0 ? 100 : 0);
+    const hist = await env.DB.prepare(
+      'SELECT COUNT(*) c, MIN(rank) m FROM weekly_stats WHERE track_id=? AND rank IS NOT NULL AND rank<=?'
+    ).bind(r.id, TOP_N).first();
+    const weeksOn = (hist && hist.c ? hist.c : 0) + 1;
+    const bestRank = hist && hist.m ? Math.min(hist.m, r.week_rank) : r.week_rank;
+    const change = lastRank === null ? 'new'
+      : r.week_rank < lastRank ? 'up'
+      : r.week_rank > lastRank ? 'down' : 'same';
+    items.push({
+      id: r.id, title: r.title, artist: r.artist, url: r.url, descr: r.descr,
+      created_at: r.created_at,
+      plays: r.plays, likes: r.likes, collects: r.collects, coins: r.coins,
+      points: r.points, rank: r.week_rank,
+      last_rank: lastRank, change, week_change_pct: pct,
+      weeks_on: weeksOn, best_rank: bestRank,
+    });
+  }
+  return json({ ok: true, week_start: cur, total: rows.filter(r => r.points > 0).length, items });
+}
+
+// POST /api/tracks —— 玩家投稿
+export async function onRequestPost({ env, request }) {
+  let body;
+  try { body = await request.json(); } catch { return fail('无效请求'); }
+  const title = String(body.title || '').trim();
+  const artist = String(body.artist || '').trim();
+  const url = String(body.url || '').trim();
+  const descr = String(body.descr || '').trim();
+  const player_id = String(body.player_id || '').trim();
+  if (!title || !artist || !url) return fail('曲目名、作者、链接不能为空');
+  if (!/^https?:\/\//i.test(url)) return fail('链接需以 http(s):// 开头');
+  if (title.length > 100 || artist.length > 60 || url.length > 500 || descr.length > 500) return fail('内容过长');
+  if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await env.DB.prepare('INSERT INTO tracks(id,title,artist,url,descr,owner_id,created_at) VALUES(?,?,?,?,?,?,?)')
+    .bind(id, title, artist, url, descr || null, player_id, now).run();
+  await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
+  return json({ ok: true, id });
+}

@@ -1,16 +1,5 @@
 {
-  "name": "ba-recruit-cf",
-  "version": "1.0.0",
+  "name": "xinghe-hall",
   "private": true,
-  "type": "module",
-  "license": "MIT",
-  "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:local": "wrangler d1 migrations apply ba-recruit-db --local",
-    "db:remote": "wrangler d1 migrations apply ba-recruit-db --remote"
-  },
-  "devDependencies": {
-    "wrangler": "^4.173.1"
-  }
+  "type": "module"
 }
