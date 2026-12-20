@@ -32,9 +32,13 @@ migrations/0001_init.sql   # D1 建表
 5. **绑定 D1**：Pages 项目 → Settings → Functions → D1 database bindings →
    Add binding，**Variable name 填 `DB`**（代码里读 env.DB），选中刚才的数据库 → Save。
 
-6. **重新部署**：Deployments → 重新部署（让绑定生效）。
+6. **配置后台密码**：Pages 项目 → Settings → Environment variables → Secrets →
+   Add secret，名称 **`ADMIN_PASSWORD`**，值是开发者后台登录密码（只配这一个，登录 Cookie 用它签名）。
+   管理端在 `/admin`，登录后可看互动数据、开关投票。
 
-7. **绑定自定义域名**（可选）：Pages → Custom domains → 添加 `xingheai.dpdns.org`。
+7. **重新部署**：Deployments → 重新部署（让绑定与 Secret 生效）。
+
+8. **绑定自定义域名**（可选）：Pages → Custom domains → 添加 `xingheai.dpdns.org`。
    域守卫在 `functions/_middleware.js` 的 `ALLOWED`，默认允许 `xingheai.dpdns.org` 与
    `www.xingheai.dpdns.org`，`*.pages.dev` 与 localhost 始终放行；换域名就改这个数组。
 

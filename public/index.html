@@ -30,6 +30,8 @@ h1{font-size:26px;font-weight:800;letter-spacing:.5px;background:var(--grad);-we
 .sub{font-size:12px;color:var(--muted);margin-top:-8px;letter-spacing:.4px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px}
 .lab{font-size:12px;color:var(--muted);letter-spacing:.5px;margin-bottom:8px}
+.vtag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.3px;color:var(--down);border:1px solid rgba(255,138,138,.35)}
+.vtag.on{color:var(--up);border-color:rgba(99,230,160,.35)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .btn{flex:1;min-width:92px;cursor:pointer;background:var(--grad);color:var(--accent-ink);border:0;border-radius:10px;padding:11px 12px;font:inherit;font-size:14px;font-weight:700;transition:transform .12s,filter .12s}
 .btn:active{transform:scale(.97);filter:brightness(.92)}
@@ -97,7 +99,7 @@ textarea{height:64px;resize:vertical}
   </div>
 
   <div class="card">
-    <div class="lab">本周 TOP 20</div>
+    <div class="lab">本周 TOP 20 <span id="voteTag" class="vtag on">投票开放中</span></div>
     <div id="list"></div>
     <div class="empty" id="empty" hidden>还没有曲目，来投第一首！</div>
   </div>
@@ -120,6 +122,7 @@ textarea{height:64px;resize:vertical}
     { k: 'collect', icon: '⭐', name: '收藏' },
     { k: 'coin', icon: '🪙', name: '投币' }
   ];
+  var voteOpen = true;
 
   function fmt(n) {
     if (n >= 100000000) return (n / 100000000).toFixed(1).replace(/\.0$/, '') + '亿';
@@ -148,6 +151,9 @@ textarea{height:64px;resize:vertical}
     } catch (e) { $('quota').innerHTML = '<div class="q">加载失败</div>'; }
     try {
       var res = await (await fetch('/api/tracks')).json();
+      voteOpen = res.vote_open !== false;
+      var tag = $('voteTag');
+      if (tag) { tag.textContent = voteOpen ? '投票开放中' : '投票已关闭（仅播放）'; tag.className = 'vtag' + (voteOpen ? ' on' : ''); }
       render(res.items || []);
     } catch (e) { render([]); }
   }
@@ -168,7 +174,8 @@ textarea{height:64px;resize:vertical}
       var changeTxt = it.change === 'new' ? '新上榜' : (it.change === 'up' ? '▲' + it.last_rank + '→' + it.rank : it.change === 'down' ? '▼' + it.last_rank + '→' + it.rank : '—');
       var pct = it.change === 'new' ? '' : '<small>· 周环比 ' + (it.week_change_pct > 0 ? '+' + it.week_change_pct + '%' : it.week_change_pct + '%') + '</small>';
       var acts = KIND.map(function (x) {
-        return '<button class="act" data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + (x.k === 'play' ? it.plays : x.k === 'like' ? it.likes : x.k === 'collect' ? it.collects : it.coins) + '</span></button>';
+        var dis = (x.k !== 'play' && !voteOpen) ? ' disabled' : '';
+        return '<button class="act"' + dis + ' data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + (x.k === 'play' ? it.plays : x.k === 'like' ? it.likes : x.k === 'collect' ? it.collects : it.coins) + '</span></button>';
       }).join('');
       var div = document.createElement('div');
       div.className = 'item';
@@ -197,7 +204,8 @@ textarea{height:64px;resize:vertical}
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ track_id: id, player_id: playerId, kind: kind })
       })).json();
-      if (res.limited) { toast('今日' + (KIND.find(function (x) { return x.k === kind; }) || {}).name + '额度已用完'); }
+      if (res.vote_closed) { toast('投票已关闭，仅可播放'); }
+      else if (res.limited) { toast('今日' + (KIND.find(function (x) { return x.k === kind; }) || {}).name + '额度已用完'); }
       else if (res.ok) {
         if (kind === 'play') { toast('已记播放，打开链接'); window.open(trackUrl(id), '_blank'); }
         else { toast('已' + (KIND.find(function (x) { return x.k === kind; }) || {}).name); }

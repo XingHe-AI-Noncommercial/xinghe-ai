@@ -1,4 +1,4 @@
-import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N } from '../_lib.js';
+import { json, fail, mondayStart, addDays, settle, thisWeekAgg, TOP_N, isVoteOpen } from '../_lib.js';
 
 // GET /api/tracks —— 本周前 20 榜单（含周环比 / 上周排名 / 在榜周数 / 最高排名 / 升降）
 export async function onRequestGet({ env }) {
@@ -40,7 +40,8 @@ export async function onRequestGet({ env }) {
       weeks_on: weeksOn, best_rank: bestRank,
     });
   }
-  return json({ ok: true, week_start: cur, total: rows.filter(r => r.points > 0).length, items });
+  const vote_open = await isVoteOpen(env);
+  return json({ ok: true, vote_open, week_start: cur, total: rows.filter(r => r.points > 0).length, items });
 }
 
 // POST /api/tracks —— 玩家投稿

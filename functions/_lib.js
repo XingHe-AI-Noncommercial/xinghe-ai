@@ -7,12 +7,13 @@ export const WEIGHT = { play: 1, like: 2, collect: 3, coin: 4 };
 export const DAILY = { play: 10, like: 5, collect: 3, coin: 1 };
 export const TOP_N = 20;
 
-export function json(data, status = 200) {
+export function json(data, status = 200, cookie = null) {
   const headers = new Headers({
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
   });
+  if (cookie) headers.append('set-cookie', cookie);
   return new Response(JSON.stringify(data), { status, headers });
 }
 export function fail(message, status = 400) {
@@ -111,4 +112,67 @@ export async function thisWeekAgg(env, weekStart) {
     };
   }
   return map;
+}
+
+// ---- 管理员认证：签名密钥直接用 ADMIN_PASSWORD，只需配置这一个 Secret ----
+export async function readBody(request) {
+  try { return await request.json(); } catch { return null; }
+}
+
+export function cookieValue(request, name) {
+  const raw = request.headers.get('cookie') || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    if (part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+
+function base64Url(bytes) {
+  let binary = '';
+  for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+async function hmac(value, secret) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return base64Url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value)));
+}
+
+export async function makeAdminCookie(env) {
+  if (!env.ADMIN_PASSWORD) throw new Error('后台密码未配置：请在 Pages 设置 Secrets 中添加 ADMIN_PASSWORD。');
+  const expiry = String(Math.floor(Date.now() / 1000) + 12 * 60 * 60);
+  const token = `${expiry}.${await hmac(expiry, env.ADMIN_PASSWORD)}`;
+  return `xh_admin=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=43200`;
+}
+
+export async function isAdmin(request, env) {
+  if (!env.ADMIN_PASSWORD) return false;
+  const token = cookieValue(request, 'xh_admin');
+  if (!token) return false;
+  const dot = token.indexOf('.');
+  if (dot < 1) return false;
+  const expiry = token.slice(0, dot);
+  if (!/^\d+$/.test(expiry) || Number(expiry) < Math.floor(Date.now() / 1000)) return false;
+  const expected = await hmac(expiry, env.ADMIN_PASSWORD);
+  const actual = token.slice(dot + 1);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
+// ---- 站点设置 ----
+export async function getSetting(env, key) {
+  const r = await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
+  return r ? r.value : null;
+}
+export async function setSetting(env, key, value) {
+  await env.DB.prepare(
+    "INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"
+  ).bind(key, String(value), new Date().toISOString()).run();
+}
+export async function isVoteOpen(env) {
+  return (await getSetting(env, 'vote_open')) !== '0';
 }

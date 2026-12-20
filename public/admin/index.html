@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0e0e12">
+<title>开发者后台 · 星</title>
+<style>
+:root{
+  --bg:#0e0e12; --card:#1d1d24; --card2:#26262e;
+  --ink:#f1f1f5; --muted:#9a9aa5; --line:rgba(255,255,255,.10);
+  --accent:#8d8dff; --accent2:#c9c9ff; --accent-ink:#0a0a20;
+  --grad:linear-gradient(135deg,#6d6dff,#a5a5ff);
+  --glow:rgba(141,141,255,.24);
+  --up:#63e6a0; --down:#ff8a8a; --gold:#f8d995;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  min-height:100vh;padding:22px 16px 60px;
+  background:
+    radial-gradient(900px 500px at 8% -6%,var(--glow),transparent 58%),
+    radial-gradient(760px 480px at 102% 8%,var(--glow),transparent 60%),
+    var(--bg);
+  color:var(--ink);
+  font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  display:flex;justify-content:center;
+}
+.wrap{width:100%;max-width:600px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:24px;font-weight:800;letter-spacing:.5px;background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.sub{font-size:12px;color:var(--muted);margin-top:-8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px}
+.lab{font-size:12px;color:var(--muted);letter-spacing:.5px;margin-bottom:8px}
+.btn{flex:1;min-width:88px;cursor:pointer;background:var(--grad);color:var(--accent-ink);border:0;border-radius:10px;padding:11px 12px;font:inherit;font-size:14px;font-weight:700;transition:transform .12s,filter .12s}
+.btn:active{transform:scale(.97);filter:brightness(.92)}
+.btn.ghost{background:var(--card2);color:var(--muted);border:1px solid var(--line);font-weight:600}
+.btn.off{background:var(--card2);color:var(--down);border:1px solid rgba(255,138,138,.4)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:14px}
+input:focus{outline:none;border-color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.top{display:flex;align-items:center;gap:8px}
+.top h1{flex:1;font-size:20px}
+.sess{font-size:10.5px;color:var(--up);border:1px solid rgba(99,230,160,.35);border-radius:6px;padding:3px 8px;letter-spacing:.3px}
+.over{display:flex;gap:8px}
+.o{flex:1;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center}
+.o b{display:block;font-size:20px;font-weight:800;color:var(--accent2)}
+.o span{font-size:10.5px;color:var(--muted)}
+.vstate{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vstate b{font-size:15px}
+.vstate b.on{color:var(--up)}.vstate b.off{color:var(--down)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;color:var(--muted)}
+th{font-size:10.5px;color:var(--muted);font-weight:700;letter-spacing:.3px}
+td{font-weight:700;color:var(--ink)}
+tr.tot td{color:var(--accent2);font-weight:800;border-bottom:0}
+tr.tot td:first-child{color:var(--accent2)}
+.mut{color:var(--muted);font-weight:600}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-size:13px;z-index:99;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.toast.err{border-color:rgba(255,138,138,.5);color:var(--down)}
+.hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
+.foot{text-align:center;font-size:11px;color:var(--muted)}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 登录 -->
+  <div id="loginView">
+    <h1>开发者后台</h1>
+    <div class="sub">曲目大厅 · 密码保存在 Cloudflare Secrets</div>
+    <div class="card" style="margin-top:14px">
+      <div class="lab">开发者密码</div>
+      <input id="pw" type="password" placeholder="输入后台密码" maxlength="128">
+      <div class="row"><button class="btn" id="btnLogin" type="button">安全登录</button></div>
+      <div class="hint" id="loginErr"></div>
+      <div class="hint">需先在 Pages 项目 Settings → Secrets 配置 <b>ADMIN_PASSWORD</b>。<br>会话 12 小时自动过期。</div>
+    </div>
+  </div>
+
+  <!-- 控制台 -->
+  <div id="dashView" hidden>
+    <div class="top">
+      <h1>开发者后台</h1>
+      <span class="sess">● 安全会话</span>
+    </div>
+
+    <div class="card">
+      <div class="lab">工作空间总览</div>
+      <div class="over">
+        <div class="o"><b id="oTracks">—</b><span>曲目数</span></div>
+        <div class="o"><b id="oPlayers">—</b><span>玩家数</span></div>
+        <div class="o"><b id="oToday">—</b><span>今日互动</span></div>
+      </div>
+      <div class="row"><button class="btn ghost" id="btnRefresh" type="button">⟳ 刷新数据</button></div>
+    </div>
+
+    <div class="card">
+      <div class="lab">投票通道</div>
+      <div class="vstate">
+        <b id="voteState" class="on">投票开放中</b>
+        <button class="btn off" id="btnVote" type="button" style="flex:none;min-width:110px">关闭投票</button>
+      </div>
+      <div class="hint">关闭后玩家只能播放，点赞 · 收藏 · 投币 全部禁止；播放不受影响。</div>
+    </div>
+
+    <div class="card">
+      <div class="lab">互动数据（次数 / 合计分）</div>
+      <table>
+        <thead><tr><th>指标</th><th>总计</th><th>本周</th><th>今日</th><th>上周</th></tr></thead>
+        <tbody>
+          <tr><td>▶ 播放</td><td class="v-play">—</td><td class="w-play">—</td><td class="d-play">—</td><td class="p-play">—</td></tr>
+          <tr><td>👍 点赞</td><td class="v-like">—</td><td class="w-like">—</td><td class="d-like">—</td><td class="p-like">—</td></tr>
+          <tr><td>⭐ 收藏</td><td class="v-collect">—</td><td class="w-collect">—</td><td class="d-collect">—</td><td class="p-collect">—</td></tr>
+          <tr><td>🪙 投币</td><td class="v-coin">—</td><td class="w-coin">—</td><td class="d-coin">—</td><td class="p-coin">—</td></tr>
+          <tr><td class="mut">互动总数</td><td class="v-total mut">—</td><td class="w-total mut">—</td><td class="d-total mut">—</td><td class="p-total mut">—</td></tr>
+          <tr class="tot"><td>∑ 合计分</td><td class="v-pts">—</td><td class="w-pts">—</td><td class="d-pts">—</td><td class="p-pts">—</td></tr>
+        </tbody>
+      </table>
+      <div class="hint">分值：1播放=100000 · 1点赞=35000 · 1收藏=20000 · 1投币=10000<br>合计分 = 播放 + 点赞×2 + 收藏×3 + 投币×4</div>
+    </div>
+
+    <div class="row">
+      <button class="btn ghost" id="btnHall" type="button">↩ 返回大厅</button>
+      <button class="btn ghost" id="btnLogout" type="button">↪ 退出后台</button>
+    </div>
+    <div class="foot">本周 = 周一至周日（UTC）· 与大厅周榜同源</div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var toastEl = $('toast'), toastT = null;
+  function toast(msg, err) {
+    toastEl.textContent = msg;
+    toastEl.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(toastT); toastT = setTimeout(function () { toastEl.className = 'toast'; }, 2000);
+  }
+  function fmt(n) {
+    n = Number(n) || 0;
+    if (n >= 100000000) return (n / 100000000).toFixed(1).replace(/\.0$/, '') + '亿';
+    if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+    return String(n);
+  }
+  function pts(p, l, c, coin) {
+    return p * 100000 + l * 35000 * 2 + c * 20000 * 3 + coin * 10000 * 4;
+  }
+
+  function showLogin(msg) {
+    $('loginView').hidden = false;
+    $('dashView').hidden = true;
+    $('loginErr').innerHTML = msg || '';
+  }
+  function showDash(d) {
+    $('loginView').hidden = true;
+    $('dashView').hidden = false;
+    $('oTracks').textContent = d.tracks;
+    $('oPlayers').textContent = d.players;
+    $('oToday').textContent = d.today.total;
+    var open = d.vote_open !== false;
+    var st = $('voteState');
+    st.textContent = open ? '投票开放中' : '投票已关闭';
+    st.className = open ? 'on' : 'off';
+    var btn = $('btnVote');
+    btn.textContent = open ? '关闭投票' : '开启投票';
+    btn.className = open ? 'btn off' : 'btn';
+    ['total', 'week', 'today', 'last_week'].forEach(function (k) {
+      var s = d[k] || {};
+      var cls = k === 'total' ? 'v' : k === 'week' ? 'w' : k === 'today' ? 'd' : 'p';
+      ['play', 'like', 'collect', 'coin'].forEach(function (t) {
+        var key = t === 'play' ? 'plays' : t === 'like' ? 'likes' : t === 'collect' ? 'collects' : 'coins';
+        var cell = document.querySelector('.' + cls + '-' + t);
+        if (cell) cell.textContent = fmt(s[key]);
+      });
+      document.querySelector('.' + cls + '-total').textContent = fmt(s.total);
+      document.querySelector('.' + cls + '-pts').textContent = fmt(pts(s.plays, s.likes, s.collects, s.coins));
+    });
+  }
+
+  async function load() {
+    try {
+      var r = await fetch('/api/admin/stats');
+      var j = await r.json();
+      if (r.ok && j.ok) showDash(j);
+      else showLogin(j.error || '请先登录后台');
+    } catch (e) { showLogin('无法连接后台，请稍后再试'); }
+  }
+
+  $('btnLogin').addEventListener('click', async function () {
+    var pw = $('pw').value.trim();
+    if (!pw) { toast('请输入密码', true); return; }
+    $('btnLogin').disabled = true;
+    try {
+      var r = await fetch('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+      var j = await r.json();
+      if (r.ok && j.ok) { $('pw').value = ''; toast('登录成功'); await load(); }
+      else { $('loginErr').innerHTML = j.error || '登录失败'; }
+    } catch (e) { toast('网络错误', true); }
+    $('btnLogin').disabled = false;
+  });
+  $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
+
+  $('btnVote').addEventListener('click', async function () {
+    var btn = $('btnVote');
+    btn.disabled = true;
+    var next = btn.textContent.indexOf('关闭') >= 0 ? false : true;
+    try {
+      var r = await fetch('/api/admin/vote-open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ voteOpen: next }) });
+      var j = await r.json();
+      if (r.ok && j.ok) { toast(j.message || (next ? '投票已开启' : '投票已关闭')); await load(); }
+      else toast(j.error || '操作失败', true);
+    } catch (e) { toast('网络错误', true); }
+    btn.disabled = false;
+  });
+
+  $('btnRefresh').addEventListener('click', function () { toast('刷新中'); load(); });
+  $('btnLogout').addEventListener('click', async function () {
+    try { await fetch('/api/admin/logout', { method: 'POST' }); } catch (e) {}
+    showLogin('已退出后台。');
+  });
+  $('btnHall').addEventListener('click', function () { window.location.href = '/'; });
+
+  load();
+})();
+</script>
+</body>
+</html>

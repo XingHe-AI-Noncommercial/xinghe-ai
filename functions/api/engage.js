@@ -1,4 +1,4 @@
-import { json, fail, DAILY, todayStartIso } from '../_lib.js';
+import { json, fail, DAILY, todayStartIso, isVoteOpen } from '../_lib.js';
 
 // POST /api/engage —— 播放 / 点赞 / 收藏 / 投币（每人每天限额）
 // body: { track_id, player_id, kind: 'play'|'like'|'collect'|'coin' }
@@ -14,6 +14,11 @@ export async function onRequestPost({ env, request }) {
 
   const track = await env.DB.prepare('SELECT id FROM tracks WHERE id=?').bind(track_id).first();
   if (!track) return fail('曲目不存在', 404);
+
+  // 投票开关：点赞/收藏/投币属投票类，关闭时禁止（播放不受影响）
+  if (kind !== 'play' && !(await isVoteOpen(env))) {
+    return json({ ok: false, vote_closed: true, error: '投票已关闭' }, 403);
+  }
 
   const dayStart = todayStartIso();
   const usedRow = await env.DB.prepare(

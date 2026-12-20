@@ -52,3 +52,11 @@ CREATE TABLE IF NOT EXISTS weekly_stats (
   PRIMARY KEY (track_id, week_start)
 );
 CREATE INDEX IF NOT EXISTS idx_week_rank ON weekly_stats(week_start, rank);
+
+-- 站点设置：投票开关（vote_open）等
+CREATE TABLE IF NOT EXISTS settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+INSERT OR IGNORE INTO settings(key, value) VALUES('vote_open', '1');
