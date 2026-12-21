@@ -204,9 +204,16 @@ export async function boardRows(env) {
   const agg = await thisWeekAgg(env, cur);
   const tracks = (await env.DB.prepare('SELECT * FROM tracks').all()).results || [];
   const rows = tracks.map(t => ({ ...t, ...(agg[t.id] || { plays: 0, likes: 0, collects: 0, coins: 0, points: 0 }) }));
-  rows.sort((a, b) => b.points - a.points || String(a.created_at).localeCompare(String(b.created_at)));
+  rows.forEach(r => { r.points = r.points + (r.adjust_points || 0); });
+  // 禁票曲目不参与本周排名（管理端仍可查看/管理）
+  const normal = rows.filter(r => !r.vote_banned);
+  const bannedRows = rows.filter(r => !!r.vote_banned);
+  normal.sort((a, b) => b.points - a.points || String(a.created_at).localeCompare(String(b.created_at)));
   let rank = 0;
-  rows.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
+  normal.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
+  bannedRows.forEach((r) => { r.week_rank = null; });
+  rows.length = 0;
+  rows.push(...normal, ...bannedRows);
   const prevRows = (await env.DB.prepare('SELECT track_id, points, rank FROM weekly_stats WHERE week_start=?').bind(prev).all()).results || [];
   const prevMap = new Map(prevRows.map(r => [r.track_id, r]));
   const histRows = (await env.DB.prepare('SELECT track_id, COUNT(*) c, MIN(rank) m FROM weekly_stats WHERE rank IS NOT NULL AND rank<=? GROUP BY track_id').bind(TOP_N).all()).results || [];

@@ -4,7 +4,7 @@ import { json, fail, TOP_N, isVoteOpen, isAdmin, COUNT_UNIT, boardRows, safe } f
 async function _get({ env, request }) {
   const all = !!(request && new URL(request.url).searchParams.get('all') === '1');
   const { cur, rows } = await boardRows(env);
-  const approved = rows.filter(r => r.status === 'approved');
+  const approved = rows.filter(r => r.status === 'approved' && !r.vote_banned);
   const list = all ? approved : approved.filter(r => r.week_rank !== null).slice(0, TOP_N);
   const items = list.map(function (r, i) {
     return {

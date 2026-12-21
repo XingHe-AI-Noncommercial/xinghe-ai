@@ -299,8 +299,22 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     var t = allTracks.filter(function (x) { return x.id === id; })[0];
     if (t) copyText(fmtRow(t));
   }
+  function editTrackById(id) {
+    var t = allTracks.filter(function (x) { return x.id === id; })[0];
+    if (!t) return;
+    var v = window.prompt('当前分数（本周所有互动 + 人工调整）：' + (t.points || 0) + '\n请输入新分数（数字）：');
+    if (v === null || v === '') return;
+    var nv = Math.round(Number(v));
+    if (isNaN(nv)) { toast('分数必须是数字', true); return; }
+    var delta = nv - (t.points || 0);
+    if (!delta) { toast('分数未变'); return; }
+    fetch('/api/admin/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'adjust', id: id, delta: delta }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { toast(j.message || (j.ok ? '已修改分数' : (j.error || '修改失败'))); load(); })
+      .catch(function () { toast('网络错误', true); });
+  }
   function copyTop20() {
-    var top = allTracks.slice(0, 20);
+    var top = allTracks.filter(function (t) { return !t.vote_banned; }).slice(0, 20);
     if (!top.length) { toast('暂无曲目'); return; }
     copyText(top.map(fmtRow).join('\n'));
   }
@@ -324,6 +338,7 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
       '</div>' +
       '<div class="pb">' + (mode === 'pending' ? '<button class="pact ok" data-a="approve" data-id="' + escAttr(t.id) + '">✓ 同意</button>' : '') +
       '<button class="pact cp" data-a="copy" data-id="' + escAttr(t.id) + '">📋 复制</button>' +
+      '<button class="pact edit" data-a="edit" data-id="' + escAttr(t.id) + '">✏️ 改分</button>' +
       '<button class="pact ban" data-a="' + (t.vote_banned ? 'unban' : 'ban') + '" data-id="' + escAttr(t.id) + '">' + (t.vote_banned ? '✅ 解禁' : '🚫 禁票') + '</button>' +
       '<button class="pact del" data-a="delete" data-id="' + escAttr(t.id) + '">🗑 删除</button></div></div>';
   }
@@ -389,8 +404,8 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     } catch (e) { toast('网络错误', true); }
   });
 
-  $('pList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (!b) return; var a = b.getAttribute('data-a'); if (a === 'copy') copyTrackById(b.getAttribute('data-id')); else trackAct(b.getAttribute('data-id'), a); });
-  $('tList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (!b) return; var a = b.getAttribute('data-a'); if (a === 'copy') copyTrackById(b.getAttribute('data-id')); else trackAct(b.getAttribute('data-id'), a); });
+  $('pList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (!b) return; var a = b.getAttribute('data-a'); if (a === 'copy') copyTrackById(b.getAttribute('data-id')); else if (a === 'edit') editTrackById(b.getAttribute('data-id')); else trackAct(b.getAttribute('data-id'), a); });
+  $('tList').addEventListener('click', function (e) { var b = e.target.closest('.pact'); if (!b) return; var a = b.getAttribute('data-a'); if (a === 'copy') copyTrackById(b.getAttribute('data-id')); else if (a === 'edit') editTrackById(b.getAttribute('data-id')); else trackAct(b.getAttribute('data-id'), a); });
   $('btnCopy20').addEventListener('click', copyTop20);
 
   $('btnRefresh').addEventListener('click', function () { toast('刷新中'); load(); });

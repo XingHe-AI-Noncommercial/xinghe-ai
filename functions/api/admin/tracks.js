@@ -23,7 +23,7 @@ async function _post(context) {
   const body = await readBody(context.request);
   const action = body?.action;
   const id = String(body?.id || '');
-  if (!['approve', 'delete', 'bulk', 'ban', 'unban'].includes(action)) return fail('参数不正确');
+  if (!['approve', 'delete', 'bulk', 'ban', 'unban', 'adjust'].includes(action)) return fail('参数不正确');
   if (action !== 'bulk' && !id) return fail('参数不正确');
   if (action === 'approve') {
     const r = await DB.prepare("UPDATE tracks SET status='approved' WHERE id=?").bind(id).run();
@@ -35,6 +35,13 @@ async function _post(context) {
     const r = await DB.prepare('UPDATE tracks SET vote_banned=? WHERE id=?').bind(v, id).run();
     if (!r.meta || r.meta.changes === 0) return fail('曲目不存在');
     return json({ ok: true, message: action === 'ban' ? '已禁止该曲目投票（含播放）。' : '已解除该曲目禁止。' });
+  }
+  if (action === 'adjust') {
+    const delta = Math.round(Number(body.delta) || 0);
+    if (!delta) return fail('调整分数不正确');
+    const r = await DB.prepare('UPDATE tracks SET adjust_points = adjust_points + ? WHERE id=?').bind(delta, id).run();
+    if (!r.meta || r.meta.changes === 0) return fail('曲目不存在');
+    return json({ ok: true, message: (delta > 0 ? '已加分 ' : '已减分 ') + Math.abs(delta) + ' 分。' });
   }
   if (action === 'bulk') {
     const items = Array.isArray(body.items) ? body.items : [];

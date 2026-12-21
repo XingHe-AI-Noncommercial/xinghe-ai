@@ -17,7 +17,8 @@ descr      TEXT,
 owner_id   TEXT NOT NULL,
 created_at TEXT NOT NULL,
 status     TEXT NOT NULL DEFAULT 'approved',
-vote_banned INTEGER NOT NULL DEFAULT 0
+vote_banned INTEGER NOT NULL DEFAULT 0,
+adjust_points INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_tracks_created ON tracks(created_at DESC);
 CREATE TABLE IF NOT EXISTS events (
