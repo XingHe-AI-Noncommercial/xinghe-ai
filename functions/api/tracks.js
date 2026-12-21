@@ -12,7 +12,7 @@ async function _get({ env, request }) {
       url: r.url, descr: r.descr, created_at: r.created_at,
       plays: (r.plays || 0) * COUNT_UNIT, likes: (r.likes || 0) * COUNT_UNIT,
       collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT,
-      points: r.points, rank: r.rank, ord: all ? i + 1 : r.ord,
+      points: r.points, rank: r.rank, ord: all ? i + 1 : r.ord, banned: !!(r.vote_banned),
       last_rank: r.last_rank, change: r.change, week_change_pct: r.week_change_pct,
       weeks_on: r.weeks_on, best_rank: r.best_rank,
     };

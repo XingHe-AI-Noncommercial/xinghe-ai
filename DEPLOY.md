@@ -30,6 +30,7 @@ migrations/0001_init.sql   # D1 建表
    若库里已有数据、不想清空，只执行末尾 `settings` 建表 + 插入那两条。
    **若之前已建过表**（tracks 没有 `title_ja` / `vocalist` 列），再执行一次 `migrations/0002_add_meta.sql`（ALTER 补列）。
    **若 tracks 还没有 `status` 列**，再执行一次 `migrations/0003_add_status.sql`（ALTER 补列，已有曲目自动为 `approved` 继续显示，不动数据）。
+- **迁移 0004**：tracks 增加 `vote_banned`（0/1），管理员可对单首禁票（含播放），用于违规/刷票停摆；旧库需执行 `migrations/0004_add_vote_banned.sql`
 
 5. **绑定 D1**：Pages 项目 → Settings → Functions → D1 database bindings →
    Add binding，**Variable name 填 `DB`**（代码里读 env.DB），选中刚才的数据库 → Save。

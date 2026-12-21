@@ -12,9 +12,10 @@ async function _post({ env, request }) {
   if (!KINDS.includes(kind)) return fail('无效互动类型');
   if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
 
-  const track = await env.DB.prepare('SELECT id,status FROM tracks WHERE id=?').bind(track_id).first();
+  const track = await env.DB.prepare('SELECT id,status,vote_banned FROM tracks WHERE id=?').bind(track_id).first();
   if (!track) return fail('曲目不存在', 404);
   if (track.status !== 'approved') return fail('曲目尚未上架', 403);
+  if (track.vote_banned) return json({ ok: false, banned: true, error: '该曲目已被禁止投票（含播放）' }, 403);
 
   // 投票开关：关闭时所有互动（含播放）禁止
   if (!(await isVoteOpen(env))) {

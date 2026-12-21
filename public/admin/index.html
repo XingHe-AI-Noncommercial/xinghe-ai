@@ -68,6 +68,8 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
 .pact.cp{color:var(--accent)}
 .lab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .mini{font:inherit;font-size:12px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+.pact.ban{color:var(--warn,#ff5b5b)}
+.past{color:var(--warn,#ff5b5b)}
 .pg{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
 .pbtn{font:inherit;font-size:12px;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
 .pbtn:disabled{opacity:.4;cursor:default}
@@ -322,6 +324,7 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
       '</div>' +
       '<div class="pb">' + (mode === 'pending' ? '<button class="pact ok" data-a="approve" data-id="' + escAttr(t.id) + '">✓ 同意</button>' : '') +
       '<button class="pact cp" data-a="copy" data-id="' + escAttr(t.id) + '">📋 复制</button>' +
+      '<button class="pact ban" data-a="' + (t.vote_banned ? 'unban' : 'ban') + '" data-id="' + escAttr(t.id) + '">' + (t.vote_banned ? '✅ 解禁' : '🚫 禁票') + '</button>' +
       '<button class="pact del" data-a="delete" data-id="' + escAttr(t.id) + '">🗑 删除</button></div></div>';
   }
   var allTracks = [];

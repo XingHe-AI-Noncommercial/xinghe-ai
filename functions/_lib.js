@@ -53,40 +53,44 @@ export function todayStartIso() {
 // ---- 历史周结算：把当前周之前、尚未结算的周写入 weekly_stats ----
 export async function settle(env) {
   const cur = mondayStart(new Date().toISOString());
-  const rows = await env.DB.prepare('SELECT created_at FROM events WHERE created_at < ?').bind(cur).all();
-  const weeks = new Set();
-  for (const r of rows.results || []) {
-    const w = mondayStart(r.created_at);
-    if (w && w < cur) weeks.add(w);
-  }
-  for (const w of weeks) {
-    const end = addDays(w, 7);
-    const agg = await env.DB.prepare(
-      `SELECT track_id,
-         SUM(CASE WHEN kind='play' THEN 1 ELSE 0 END) plays,
-         SUM(CASE WHEN kind='like' THEN 1 ELSE 0 END) likes,
-         SUM(CASE WHEN kind='collect' THEN 1 ELSE 0 END) collects,
-         SUM(CASE WHEN kind='coin' THEN 1 ELSE 0 END) coins
-       FROM events
-       WHERE created_at >= ? AND created_at < ?
-       GROUP BY track_id`
-    ).bind(w, end).all();
-    let arr = (agg.results || []).map(r => ({
-      track_id: r.track_id,
-      plays: r.plays || 0, likes: r.likes || 0,
-      collects: r.collects || 0, coins: r.coins || 0,
-      points: pointsOf(r.plays || 0, r.likes || 0, r.collects || 0, r.coins || 0),
-    }));
-    arr.sort((a, b) => b.points - a.points);
-    for (let i = 0; i < arr.length; i++) {
-      const rank = arr[i].points > 0 ? i + 1 : null;
-      await env.DB.prepare(
-        `INSERT INTO weekly_stats(track_id,week_start,plays,likes,collects,coins,points,rank)
-         VALUES(?,?,?,?,?,?,?,?)
-         ON CONFLICT(track_id,week_start) DO UPDATE SET
-           plays=excluded.plays, likes=excluded.likes, collects=excluded.collects,
-           coins=excluded.coins, points=excluded.points, rank=excluded.rank`
-      ).bind(arr[i].track_id, w, arr[i].plays, arr[i].likes, arr[i].collects, arr[i].coins, arr[i].points, rank).run();
+  const firstRow = await env.DB.prepare('SELECT MIN(created_at) m FROM events WHERE created_at < ?').bind(cur).first();
+  const doneRows = await env.DB.prepare('SELECT DISTINCT week_start FROM weekly_stats').all();
+  const done = new Set((doneRows.results || []).map(r => r.week_start));
+  if (firstRow && firstRow.m) {
+    let w = mondayStart(firstRow.m);
+    while (w && w < cur) {
+      if (!done.has(w)) {
+        const end = addDays(w, 7);
+        const agg = await env.DB.prepare(
+          `SELECT track_id,
+             SUM(CASE WHEN kind='play' THEN 1 ELSE 0 END) plays,
+             SUM(CASE WHEN kind='like' THEN 1 ELSE 0 END) likes,
+             SUM(CASE WHEN kind='collect' THEN 1 ELSE 0 END) collects,
+             SUM(CASE WHEN kind='coin' THEN 1 ELSE 0 END) coins
+           FROM events
+           WHERE created_at >= ? AND created_at < ?
+           GROUP BY track_id`
+        ).bind(w, end).all();
+        let arr = (agg.results || []).map(r => ({
+          track_id: r.track_id,
+          plays: r.plays || 0, likes: r.likes || 0,
+          collects: r.collects || 0, coins: r.coins || 0,
+          points: pointsOf(r.plays || 0, r.likes || 0, r.collects || 0, r.coins || 0),
+        }));
+        arr.sort((a, b) => b.points - a.points);
+        for (let i = 0; i < arr.length; i++) {
+          const rank = arr[i].points > 0 ? i + 1 : null;
+          await env.DB.prepare(
+            `INSERT INTO weekly_stats(track_id,week_start,plays,likes,collects,coins,points,rank)
+             VALUES(?,?,?,?,?,?,?,?)
+             ON CONFLICT(track_id,week_start) DO UPDATE SET
+               plays=excluded.plays, likes=excluded.likes, collects=excluded.collects,
+               coins=excluded.coins, points=excluded.points, rank=excluded.rank`
+          ).bind(arr[i].track_id, w, arr[i].plays, arr[i].likes, arr[i].collects, arr[i].coins, arr[i].points, rank).run();
+        }
+        done.add(w);
+      }
+      w = addDays(w, 7);
     }
   }
   return cur;
@@ -203,12 +207,16 @@ export async function boardRows(env) {
   rows.sort((a, b) => b.points - a.points || String(a.created_at).localeCompare(String(b.created_at)));
   let rank = 0;
   rows.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
+  const prevRows = (await env.DB.prepare('SELECT track_id, points, rank FROM weekly_stats WHERE week_start=?').bind(prev).all()).results || [];
+  const prevMap = new Map(prevRows.map(r => [r.track_id, r]));
+  const histRows = (await env.DB.prepare('SELECT track_id, COUNT(*) c, MIN(rank) m FROM weekly_stats WHERE rank IS NOT NULL AND rank<=? GROUP BY track_id').bind(TOP_N).all()).results || [];
+  const histMap = new Map(histRows.map(r => [r.track_id, r]));
   for (const r of rows) {
-    const last = await env.DB.prepare('SELECT points, rank FROM weekly_stats WHERE track_id=? AND week_start=?').bind(r.id, prev).first();
+    const last = prevMap.get(r.id);
     const lastPoints = last ? last.points : 0;
     const lastRank = last ? last.rank : null;
     const pct = lastPoints > 0 ? Math.round(((r.points - lastPoints) / lastPoints) * 100) : (r.points > 0 ? 100 : 0);
-    const hist = await env.DB.prepare('SELECT COUNT(*) c, MIN(rank) m FROM weekly_stats WHERE track_id=? AND rank IS NOT NULL AND rank<=?').bind(r.id, TOP_N).first();
+    const hist = histMap.get(r.id);
     r.weeks_on = (hist && hist.c ? hist.c : 0) + 1;
     r.best_rank = hist && hist.m ? Math.min(hist.m, r.week_rank || Infinity) : r.week_rank;
     let change;

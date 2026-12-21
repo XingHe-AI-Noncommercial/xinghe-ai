@@ -229,7 +229,7 @@ textarea{height:64px;resize:vertical}
     slice.forEach(function (it) {
       var mine = it.owner_id === playerId ? '<span class="mine">我投的</span>' : '';
       var acts = KIND.map(function (x) {
-        var dis = !voteOpen ? ' disabled' : '';
+        var dis = (!voteOpen || it.banned) ? ' disabled' : '';
         return '<button class="act"' + dis + ' data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + (x.k === 'play' ? it.plays : x.k === 'like' ? it.likes : x.k === 'collect' ? it.collects : it.coins) + '</span></button>';
       }).join('');
       var div = document.createElement('div');
@@ -239,6 +239,7 @@ textarea{height:64px;resize:vertical}
         '<div class="body">' +
           '<div class="t">' + esc(it.title) + (it.title_ja ? ' <small class="ja">' + esc(it.title_ja) + '</small>' : '') + mine + '</div>' +
           '<div class="a">' + (it.vocalist ? esc(it.vocalist) + ' · ' : '') + 'P主 ' + esc(it.artist) + '</div>' +
+          (it.banned ? '<div class="banTag">🚫 已被禁止投票（含播放）</div>' : '') +
           '<div class="pts">' + fmt(it.points) + ' <small>分</small></div>' +
           '<div class="acts">' + acts + '</div>' +
         '</div>';
@@ -285,6 +286,13 @@ textarea{height:64px;resize:vertical}
       } else { toast(res.error || '操作失败'); }
       await load();
     } catch (e) { toast('网络错误'); if (btn) btn.disabled = false; }
+  }
+
+  function bumpCount(id, kind) {
+    var el = document.querySelector('.act[data-id="' + id + '"][data-k="' + kind + '"] .n');
+    if (!el) return;
+    var v = parseInt(el.textContent.replace(/[^0-9]/g, ''), 10);
+    if (!isNaN(v)) el.textContent = String(v + 10000);
   }
 
   function trackUrl(id) {

@@ -9,7 +9,7 @@ async function _get(context) {
     url: r.url, status: r.status, created_at: r.created_at,
     plays: (r.plays || 0) * COUNT_UNIT, likes: (r.likes || 0) * COUNT_UNIT,
     collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT,
-    points: r.points, rank: r.rank, ord: r.ord, last_rank: r.last_rank,
+    points: r.points, rank: r.rank, ord: r.ord, vote_banned: r.vote_banned ? 1 : 0, last_rank: r.last_rank,
     change: r.change, week_change_pct: r.week_change_pct, weeks_on: r.weeks_on, best_rank: r.best_rank,
   }));
   return json({ ok: true, tracks });
@@ -23,12 +23,18 @@ async function _post(context) {
   const body = await readBody(context.request);
   const action = body?.action;
   const id = String(body?.id || '');
-  if (!['approve', 'delete', 'bulk'].includes(action)) return fail('参数不正确');
+  if (!['approve', 'delete', 'bulk', 'ban', 'unban'].includes(action)) return fail('参数不正确');
   if (action !== 'bulk' && !id) return fail('参数不正确');
   if (action === 'approve') {
     const r = await DB.prepare("UPDATE tracks SET status='approved' WHERE id=?").bind(id).run();
     if (!r.meta || r.meta.changes === 0) return fail('曲目不存在');
     return json({ ok: true, message: '已同意上架。' });
+  }
+  if (action === 'ban' || action === 'unban') {
+    const v = action === 'ban' ? 1 : 0;
+    const r = await DB.prepare('UPDATE tracks SET vote_banned=? WHERE id=?').bind(v, id).run();
+    if (!r.meta || r.meta.changes === 0) return fail('曲目不存在');
+    return json({ ok: true, message: action === 'ban' ? '已禁止该曲目投票（含播放）。' : '已解除该曲目禁止。' });
   }
   if (action === 'bulk') {
     const items = Array.isArray(body.items) ? body.items : [];
