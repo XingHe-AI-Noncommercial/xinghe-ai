@@ -1,4 +1,4 @@
-import { json, fail, DAILY, KINDS, todayStartIso, isVoteOpen, isFastVote, safe } from '../_lib.js';
+import { json, fail, DAILY, KINDS, todayStartIso, isVoteOpen, isFastVote, isBannedNow, safe } from '../_lib.js';
 
 // POST /api/engage —— 播放 / 点赞 / 收藏 / 投币（每人每天限额）
 // body: { track_id, player_id, kind: 'play'|'like'|'collect'|'coin' }
@@ -11,10 +11,10 @@ async function _post({ env, request }) {
   if (!KINDS.includes(kind)) return fail('无效互动类型');
   if (!player_id || player_id.length > 64) return fail('缺少玩家标识');
 
-  const track = await env.DB.prepare('SELECT id,status,vote_banned FROM tracks WHERE id=?').bind(track_id).first();
+  const track = await env.DB.prepare('SELECT id,status,vote_banned,vote_ban_until FROM tracks WHERE id=?').bind(track_id).first();
   if (!track) return fail('曲目不存在', 404);
   if (track.status !== 'approved') return fail('曲目尚未上架', 403);
-  if (track.vote_banned) return json({ ok: false, banned: true, error: '该曲目已被禁止投票（含播放）' }, 403);
+  if (isBannedNow(track.vote_banned, track.vote_ban_until)) return json({ ok: false, banned: true, error: '该曲目因违规无法投稿' }, 403);
 
   // 投票开关：关闭时所有互动（含播放）禁止
   if (!(await isVoteOpen(env))) {

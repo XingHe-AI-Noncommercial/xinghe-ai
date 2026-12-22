@@ -3,13 +3,20 @@
 // 1播放=10000 · 1点赞=20000 · 1收藏=30000 · 1投币=40000
 // 总分 = 播放次数×10000 + 点赞次数×20000 + 收藏次数×30000 + 投币次数×40000
 
-export const UNIT = { play: 10000, like: 20000, collect: 30000, coin: 40000, cheer: 10000, stick: 20000, fire: 30000 };
-export const WEIGHT = { play: 1, like: 1, collect: 1, coin: 1, cheer: 1, stick: 1, fire: 1 };
+export const UNIT = { play: 10000, like: 20000, collect: 30000, coin: 40000 };
+export const WEIGHT = { play: 1, like: 1, collect: 1, coin: 1 };
 export const COUNT_UNIT = 10000;  // 每 1 次互动 = 1 万次该互动
-export const DAILY = { play: 10, like: 5, collect: 3, coin: 1, cheer: 10, stick: 5, fire: 3 };
-export const KINDS = ['play', 'like', 'collect', 'coin', 'cheer', 'stick', 'fire'];
+export const DAILY = { play: 10, like: 5, collect: 3, coin: 1 };
+export const KINDS = ['play', 'like', 'collect', 'coin'];
 export const TOP_N = 20;
 
+// 禁票（含期限）：vote_banned=1 且（永久 或 未到解封时间）
+export function isBannedNow(voteBanned, until) {
+  if (!voteBanned) return false;
+  if (!until) return true;               // 永久
+  const t = new Date(until).getTime();
+  return Number.isNaN(t) ? true : t > Date.now();
+}
 // 快速投票：每天北京时间 12:00–12:02，所有道具得分 ×3
 export function isFastVote() {
   const n = new Date();
@@ -30,7 +37,7 @@ export function fail(message, status = 400) {
   return json({ ok: false, error: message }, status);
 }
 
-const KEYMAP = { play: 'plays', like: 'likes', collect: 'collects', coin: 'coins', cheer: 'cheer', stick: 'stick', fire: 'fire' };
+const KEYMAP = { play: 'plays', like: 'likes', collect: 'collects', coin: 'coins' };
 export function pointsOf(o) {
   let p = 0;
   for (const k of KINDS) p += (o[KEYMAP[k]] || 0) * UNIT[k] * WEIGHT[k];
@@ -74,10 +81,7 @@ export async function settle(env) {
              SUM(CASE WHEN kind='play' THEN mult ELSE 0 END) plays,
              SUM(CASE WHEN kind='like' THEN mult ELSE 0 END) likes,
              SUM(CASE WHEN kind='collect' THEN mult ELSE 0 END) collects,
-             SUM(CASE WHEN kind='coin' THEN mult ELSE 0 END) coins,
-             SUM(CASE WHEN kind='cheer' THEN mult ELSE 0 END) cheer,
-             SUM(CASE WHEN kind='stick' THEN mult ELSE 0 END) stick,
-             SUM(CASE WHEN kind='fire' THEN mult ELSE 0 END) fire
+             SUM(CASE WHEN kind='coin' THEN mult ELSE 0 END) coins
            FROM events
            WHERE created_at >= ? AND created_at < ?
            GROUP BY track_id`
@@ -86,20 +90,18 @@ export async function settle(env) {
           track_id: r.track_id,
           plays: r.plays || 0, likes: r.likes || 0,
           collects: r.collects || 0, coins: r.coins || 0,
-          cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0,
-          points: pointsOf({ plays: r.plays || 0, likes: r.likes || 0, collects: r.collects || 0, coins: r.coins || 0, cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0 }),
+          points: pointsOf({ plays: r.plays || 0, likes: r.likes || 0, collects: r.collects || 0, coins: r.coins || 0 }),
         }));
         arr.sort((a, b) => b.points - a.points);
         for (let i = 0; i < arr.length; i++) {
           const rank = arr[i].points > 0 ? i + 1 : null;
           await env.DB.prepare(
-            `INSERT INTO weekly_stats(track_id,week_start,plays,likes,collects,coins,cheer,stick,fire,points,rank)
-             VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            `INSERT INTO weekly_stats(track_id,week_start,plays,likes,collects,coins,points,rank)
+             VALUES(?,?,?,?,?,?,?,?)
              ON CONFLICT(track_id,week_start) DO UPDATE SET
                plays=excluded.plays, likes=excluded.likes, collects=excluded.collects,
-               coins=excluded.coins, cheer=excluded.cheer, stick=excluded.stick, fire=excluded.fire,
-               points=excluded.points, rank=excluded.rank`
-          ).bind(arr[i].track_id, w, arr[i].plays, arr[i].likes, arr[i].collects, arr[i].coins, arr[i].cheer, arr[i].stick, arr[i].fire, arr[i].points, rank).run();
+               coins=excluded.coins, points=excluded.points, rank=excluded.rank`
+          ).bind(arr[i].track_id, w, arr[i].plays, arr[i].likes, arr[i].collects, arr[i].coins, arr[i].points, rank).run();
         }
         done.add(w);
       }
@@ -117,10 +119,7 @@ export async function thisWeekAgg(env, weekStart) {
        SUM(CASE WHEN kind='play' THEN mult ELSE 0 END) plays,
        SUM(CASE WHEN kind='like' THEN mult ELSE 0 END) likes,
        SUM(CASE WHEN kind='collect' THEN mult ELSE 0 END) collects,
-       SUM(CASE WHEN kind='coin' THEN mult ELSE 0 END) coins,
-       SUM(CASE WHEN kind='cheer' THEN mult ELSE 0 END) cheer,
-       SUM(CASE WHEN kind='stick' THEN mult ELSE 0 END) stick,
-       SUM(CASE WHEN kind='fire' THEN mult ELSE 0 END) fire
+       SUM(CASE WHEN kind='coin' THEN mult ELSE 0 END) coins
      FROM events
      WHERE created_at >= ? AND created_at < ?
      GROUP BY track_id`
@@ -130,8 +129,7 @@ export async function thisWeekAgg(env, weekStart) {
     map[r.track_id] = {
       plays: r.plays || 0, likes: r.likes || 0,
       collects: r.collects || 0, coins: r.coins || 0,
-      cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0,
-      points: pointsOf({ plays: r.plays || 0, likes: r.likes || 0, collects: r.collects || 0, coins: r.coins || 0, cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0 }),
+      points: pointsOf({ plays: r.plays || 0, likes: r.likes || 0, collects: r.collects || 0, coins: r.coins || 0 }),
     };
   }
   return map;
@@ -222,15 +220,10 @@ export async function boardRows(env) {
   const tracks = (await env.DB.prepare('SELECT * FROM tracks').all()).results || [];
   const rows = tracks.map(t => ({ ...t, ...(agg[t.id] || { plays: 0, likes: 0, collects: 0, coins: 0, points: 0 }) }));
   rows.forEach(r => { r.points = r.points + (r.adjust_points || 0); });
-  // 禁票曲目不参与本周排名（管理端仍可查看/管理）
-  const normal = rows.filter(r => !r.vote_banned);
-  const bannedRows = rows.filter(r => !!r.vote_banned);
-  normal.sort((a, b) => b.points - a.points || String(a.created_at).localeCompare(String(b.created_at)));
+  // 禁票曲目仍在榜单、正常参与排名，仅标记违规禁互动（不剔除、不置空排名）
+  rows.sort((a, b) => b.points - a.points || String(a.created_at).localeCompare(String(b.created_at)));
   let rank = 0;
-  normal.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
-  bannedRows.forEach((r) => { r.week_rank = null; });
-  rows.length = 0;
-  rows.push(...normal, ...bannedRows);
+  rows.forEach((r) => { if (r.points > 0) r.week_rank = ++rank; else r.week_rank = null; });
   const prevRows = (await env.DB.prepare('SELECT track_id, points, rank FROM weekly_stats WHERE week_start=?').bind(prev).all()).results || [];
   const prevMap = new Map(prevRows.map(r => [r.track_id, r]));
   const histRows = (await env.DB.prepare('SELECT track_id, COUNT(*) c, MIN(rank) m FROM weekly_stats WHERE rank IS NOT NULL AND rank<=? GROUP BY track_id').bind(TOP_N).all()).results || [];

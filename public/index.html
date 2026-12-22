@@ -132,10 +132,7 @@ textarea{height:64px;resize:vertical}
     { k: 'play', icon: '▶', name: '播放' },
     { k: 'like', icon: '👍', name: '点赞' },
     { k: 'collect', icon: '⭐', name: '收藏' },
-    { k: 'coin', icon: '🪙', name: '投币' },
-    { k: 'cheer', icon: '🎉', name: '应援' },
-    { k: 'stick', icon: '📣', name: '荧光棒' },
-    { k: 'fire', icon: '🎆', name: '礼炮' }
+    { k: 'coin', icon: '🪙', name: '投币' }
   ];
   var voteOpen = true;
 
@@ -235,7 +232,7 @@ textarea{height:64px;resize:vertical}
       var mine = it.owner_id === playerId ? '<span class="mine">我投的</span>' : '';
       var acts = KIND.map(function (x) {
         var dis = (!voteOpen || it.banned) ? ' disabled' : '';
-        var val = { play: it.plays, like: it.likes, collect: it.collects, coin: it.coins, cheer: it.cheer, stick: it.stick, fire: it.fire }[x.k] || 0;
+        var val = { play: it.plays, like: it.likes, collect: it.collects, coin: it.coins }[x.k] || 0;
         return '<button class="act"' + dis + ' data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + val + '</span></button>';
       }).join('');
       var div = document.createElement('div');
@@ -245,7 +242,7 @@ textarea{height:64px;resize:vertical}
         '<div class="body">' +
           '<div class="t">' + esc(it.title) + (it.title_ja ? ' <small class="ja">' + esc(it.title_ja) + '</small>' : '') + mine + '</div>' +
           '<div class="a">' + (it.vocalist ? esc(it.vocalist) + ' · ' : '') + 'P主 ' + esc(it.artist) + '</div>' +
-          (it.banned ? '<div class="banTag">🚫 已被禁止投票（含播放）</div>' : '') +
+          (it.banned ? '<div class="banTag">🚫 该曲目因违规无法投稿</div>' : '') +
           '<div class="pts">' + fmt(it.points) + ' <small>分</small></div>' +
           '<div class="acts">' + acts + '</div>' +
         '</div>';

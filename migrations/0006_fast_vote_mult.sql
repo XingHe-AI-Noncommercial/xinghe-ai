@@ -1,10 +1,11 @@
 
--- 0006 新增 3 种道具（应援/荧光棒/礼炮）+ 快速投票倍率 mult（无损：保留全部历史事件）
+-- 0006 快速投票：events 增加 mult 倍率列（每天北京时间 12:00–12:02 道具得分 ×3）
+-- 幂等：重建 events 表（不读取旧 mult，重复执行结果一致）
 CREATE TABLE events_new (
 id         INTEGER PRIMARY KEY AUTOINCREMENT,
 track_id   TEXT NOT NULL,
 player_id  TEXT NOT NULL,
-kind       TEXT NOT NULL CHECK(kind IN ('play','like','collect','coin','cheer','stick','fire')),
+kind       TEXT NOT NULL CHECK(kind IN ('play','like','collect','coin')),
 created_at TEXT NOT NULL,
 mult       INTEGER NOT NULL DEFAULT 1
 );
@@ -15,6 +16,3 @@ ALTER TABLE events_new RENAME TO events;
 CREATE INDEX IF NOT EXISTS idx_events_track  ON events(track_id, kind, created_at);
 CREATE INDEX IF NOT EXISTS idx_events_player ON events(player_id, kind, created_at);
 CREATE INDEX IF NOT EXISTS idx_events_week   ON events(created_at);
-ALTER TABLE weekly_stats ADD COLUMN cheer INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE weekly_stats ADD COLUMN stick INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE weekly_stats ADD COLUMN fire  INTEGER NOT NULL DEFAULT 0;

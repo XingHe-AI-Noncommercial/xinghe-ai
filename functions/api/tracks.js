@@ -1,18 +1,18 @@
-import { json, fail, TOP_N, isVoteOpen, isAdmin, COUNT_UNIT, boardRows, safe } from '../_lib.js';
+import { json, fail, TOP_N, isVoteOpen, isAdmin, COUNT_UNIT, boardRows, isBannedNow, safe } from '../_lib.js';
 
 // GET /api/tracks —— 榜单；?all=1 返回所有已上架（不只 TOP20）
 async function _get({ env, request }) {
   const all = !!(request && new URL(request.url).searchParams.get('all') === '1');
   const { cur, rows } = await boardRows(env);
-  const approved = rows.filter(r => r.status === 'approved' && !r.vote_banned);
+  const approved = rows.filter(r => r.status === 'approved');
   const list = all ? approved : approved.filter(r => r.week_rank !== null).slice(0, TOP_N);
   const items = list.map(function (r, i) {
     return {
       id: r.id, title: r.title, title_ja: r.title_ja, artist: r.artist, vocalist: r.vocalist,
       url: r.url, descr: r.descr, created_at: r.created_at,
       plays: (r.plays || 0) * COUNT_UNIT, likes: (r.likes || 0) * COUNT_UNIT,
-      collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT, cheer: (r.cheer || 0) * COUNT_UNIT, stick: (r.stick || 0) * COUNT_UNIT, fire: (r.fire || 0) * COUNT_UNIT,
-      points: r.points, rank: r.rank, ord: all ? i + 1 : r.ord, banned: !!(r.vote_banned),
+      collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT,
+      points: r.points, rank: r.rank, ord: all ? i + 1 : r.ord, banned: isBannedNow(r.vote_banned, r.vote_ban_until),
       last_rank: r.last_rank, change: r.change, week_change_pct: r.week_change_pct,
       weeks_on: r.weeks_on, best_rank: r.best_rank,
     };

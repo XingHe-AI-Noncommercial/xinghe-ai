@@ -1,4 +1,4 @@
-import { json, fail, readBody, isAdmin, COUNT_UNIT, boardRows, safe } from '../../_lib.js';
+import { json, fail, readBody, isAdmin, COUNT_UNIT, boardRows, isBannedNow, safe } from '../../_lib.js';
 
 // GET /api/admin/tracks —— 全部曲目（含待审核/已拒绝），开发者可见
 async function _get(context) {
@@ -9,7 +9,7 @@ async function _get(context) {
     url: r.url, status: r.status, created_at: r.created_at,
     plays: (r.plays || 0) * COUNT_UNIT, likes: (r.likes || 0) * COUNT_UNIT,
     collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT, cheer: (r.cheer || 0) * COUNT_UNIT, stick: (r.stick || 0) * COUNT_UNIT, fire: (r.fire || 0) * COUNT_UNIT,
-    points: r.points, rank: r.rank, ord: r.ord, vote_banned: r.vote_banned ? 1 : 0, last_rank: r.last_rank,
+    points: r.points, rank: r.rank, ord: r.ord, vote_banned: isBannedNow(r.vote_banned, r.vote_ban_until) ? 1 : 0, vote_ban_until: r.vote_ban_until, last_rank: r.last_rank,
     change: r.change, week_change_pct: r.week_change_pct, weeks_on: r.weeks_on, best_rank: r.best_rank,
   }));
   return json({ ok: true, tracks });
@@ -37,11 +37,12 @@ async function _post(context) {
     return json({ ok: true, message: action === 'ban' ? '已禁止该曲目投票（含播放）。' : '已解除该曲目禁止。' });
   }
   if (action === 'adjust') {
-    const delta = Math.round(Number(body.delta) || 0);
-    if (!delta) return fail('调整分数不正确');
+    const wan = Math.round(Number(body.delta) || 0);   // 以万为单位
+    if (!wan) return fail('调整分数（万）不正确');
+    const delta = wan * 10000;
     const r = await DB.prepare('UPDATE tracks SET adjust_points = adjust_points + ? WHERE id=?').bind(delta, id).run();
     if (!r.meta || r.meta.changes === 0) return fail('曲目不存在');
-    return json({ ok: true, message: (delta > 0 ? '已加分 ' : '已减分 ') + Math.abs(delta) + ' 分。' });
+    return json({ ok: true, message: (wan > 0 ? '已加 ' : '已减 ') + Math.abs(wan) + ' 万分。' });
   }
   if (action === 'bulk') {
     const items = Array.isArray(body.items) ? body.items : [];

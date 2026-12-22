@@ -144,7 +144,7 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
           <tr class="tot"><td>∑ 合计分</td><td class="v-pts">—</td><td class="w-pts">—</td><td class="d-pts">—</td><td class="p-pts">—</td></tr>
         </tbody>
       </table>
-      <div class="hint">分值（每次点击）：1播放=1万 · 1点赞=2万 · 1收藏=3万 · 1投币=4万 · 1应援=1万 · 1荧光棒=2万 · 1礼炮=3万<br>快速投票（每天 12:00–12:02）所有道具得分 ×3</div>
+      <div class="hint">分值（每次点击）：1播放=1万 · 1点赞=2万 · 1收藏=3万 · 1投币=4万<br>快速投票（每天 12:00–12:02）所有道具得分 ×3</div>
     </div>
 
     <div class="card">
@@ -194,8 +194,8 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     return String(n);
   }
   function pts(s) {
-    var u = { play: 10000, like: 20000, collect: 30000, coin: 40000, cheer: 10000, stick: 20000, fire: 30000 };
-    var k = { play: s.plays, like: s.likes, collect: s.collects, coin: s.coins, cheer: s.cheer, stick: s.stick, fire: s.fire };
+    var u = { play: 10000, like: 20000, collect: 30000, coin: 40000 };
+    var k = { play: s.plays, like: s.likes, collect: s.collects, coin: s.coins };
     var p = 0;
     Object.keys(u).forEach(function (t) { p += (k[t] || 0) * u[t]; });
     return p;
@@ -222,8 +222,8 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     ['total', 'week', 'today', 'last_week'].forEach(function (k) {
       var s = d[k] || {};
       var cls = k === 'total' ? 'v' : k === 'week' ? 'w' : k === 'today' ? 'd' : 'p';
-      ['play', 'like', 'collect', 'coin', 'cheer', 'stick', 'fire'].forEach(function (t) {
-        var key = t === 'play' ? 'plays' : t === 'like' ? 'likes' : t === 'collect' ? 'collects' : t === 'coin' ? 'coins' : t;
+      ['play', 'like', 'collect', 'coin'].forEach(function (t) {
+        var key = t === 'play' ? 'plays' : t === 'like' ? 'likes' : t === 'collect' ? 'collects' : 'coins';
         var cell = document.querySelector('.' + cls + '-' + t);
         if (cell) cell.textContent = fmt(s[key]);
       });
@@ -307,11 +307,12 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
   function editTrackById(id) {
     var t = allTracks.filter(function (x) { return x.id === id; })[0];
     if (!t) return;
-    var v = window.prompt('当前分数（本周所有互动 + 人工调整）：' + (t.points || 0) + '\n请输入新分数（数字）：');
+    var cur = t.points || 0;
+    var v = window.prompt('当前分数：' + cur + ' 分（' + (cur / 10000) + ' 万）\n请输入新分数（以万为单位，如 5 表示 5 万、-2 表示 2 万）：');
     if (v === null || v === '') return;
     var nv = Math.round(Number(v));
     if (isNaN(nv)) { toast('分数必须是数字', true); return; }
-    var delta = nv - (t.points || 0);
+    var delta = nv - (cur / 10000);
     if (!delta) { toast('分数未变'); return; }
     fetch('/api/admin/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'adjust', id: id, delta: delta }) })
       .then(function (r) { return r.json(); })
@@ -344,7 +345,7 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
       '<div class="pb">' + (mode === 'pending' ? '<button class="pact ok" data-a="approve" data-id="' + escAttr(t.id) + '">✓ 同意</button>' : '') +
       '<button class="pact cp" data-a="copy" data-id="' + escAttr(t.id) + '">📋 复制</button>' +
       '<button class="pact edit" data-a="edit" data-id="' + escAttr(t.id) + '">✏️ 改分</button>' +
-      '<button class="pact ban" data-a="' + (t.vote_banned ? 'unban' : 'ban') + '" data-id="' + escAttr(t.id) + '">' + (t.vote_banned ? '✅ 解禁' : '🚫 禁票') + '</button>' +
+      '<button class="pact ban" data-a="' + (t.vote_banned ? 'unban' : 'ban') + '" data-id="' + escAttr(t.id) + '">' + (t.vote_banned ? '✅ 解禁' + (t.vote_ban_until ? '（' + t.vote_ban_until.slice(0, 10) + ' 到期）' : '（永久）') : '🚫 禁票') + '</button>' +
       '<button class="pact del" data-a="delete" data-id="' + escAttr(t.id) + '">🗑 删除</button></div></div>';
   }
   var allTracks = [];
@@ -385,7 +386,15 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     });
   }
   function trackAct(id, a) {
-    fetch('/api/admin/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: a, id: id }) })
+    var body = { action: a, id: id };
+    if (a === 'ban') {
+      var d = window.prompt('封禁该曲目多少天？（留空或填 0 = 永久禁票，之后可手动解禁）');
+      if (d === null) return;
+      var n = Math.floor(Number(d) || 0);
+      if (n < 0) { toast('天数不能为负', true); return; }
+      body.days = n;
+    }
+    fetch('/api/admin/tracks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
       .then(function (j) { toast(j.message || (a === 'approve' ? '已同意' : '已删除')); load(); })
       .catch(function () { toast('网络错误', true); });
