@@ -144,7 +144,7 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
           <tr class="tot"><td>∑ 合计分</td><td class="v-pts">—</td><td class="w-pts">—</td><td class="d-pts">—</td><td class="p-pts">—</td></tr>
         </tbody>
       </table>
-      <div class="hint">分值：1播放=100000 · 1点赞=35000 · 1收藏=20000 · 1投币=10000<br>合计分 = 播放 + 点赞×2 + 收藏×3 + 投币×4</div>
+      <div class="hint">分值（每次点击）：1播放=1万 · 1点赞=2万 · 1收藏=3万 · 1投币=4万 · 1应援=1万 · 1荧光棒=2万 · 1礼炮=3万<br>快速投票（每天 12:00–12:02）所有道具得分 ×3</div>
     </div>
 
     <div class="card">
@@ -187,13 +187,18 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     clearTimeout(toastT); toastT = setTimeout(function () { toastEl.className = 'toast'; }, 2000);
   }
   function fmt(n) {
+    if (n == null) n = 0;
     n = Number(n) || 0;
     if (n >= 100000000) return (n / 100000000).toFixed(1).replace(/\.0$/, '') + '亿';
     if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
     return String(n);
   }
-  function pts(p, l, c, coin) {
-    return p * 100000 + l * 35000 * 2 + c * 20000 * 3 + coin * 10000 * 4;
+  function pts(s) {
+    var u = { play: 10000, like: 20000, collect: 30000, coin: 40000, cheer: 10000, stick: 20000, fire: 30000 };
+    var k = { play: s.plays, like: s.likes, collect: s.collects, coin: s.coins, cheer: s.cheer, stick: s.stick, fire: s.fire };
+    var p = 0;
+    Object.keys(u).forEach(function (t) { p += (k[t] || 0) * u[t]; });
+    return p;
   }
 
   function showLogin(msg) {
@@ -217,13 +222,13 @@ textarea{width:100%;box-sizing:border-box;background:var(--card2);border:1px sol
     ['total', 'week', 'today', 'last_week'].forEach(function (k) {
       var s = d[k] || {};
       var cls = k === 'total' ? 'v' : k === 'week' ? 'w' : k === 'today' ? 'd' : 'p';
-      ['play', 'like', 'collect', 'coin'].forEach(function (t) {
-        var key = t === 'play' ? 'plays' : t === 'like' ? 'likes' : t === 'collect' ? 'collects' : 'coins';
+      ['play', 'like', 'collect', 'coin', 'cheer', 'stick', 'fire'].forEach(function (t) {
+        var key = t === 'play' ? 'plays' : t === 'like' ? 'likes' : t === 'collect' ? 'collects' : t === 'coin' ? 'coins' : t;
         var cell = document.querySelector('.' + cls + '-' + t);
         if (cell) cell.textContent = fmt(s[key]);
       });
       document.querySelector('.' + cls + '-total').textContent = fmt(s.total);
-      document.querySelector('.' + cls + '-pts').textContent = fmt(pts(s.plays, s.likes, s.collects, s.coins));
+      document.querySelector('.' + cls + '-pts').textContent = fmt(pts(s));
     });
   }
 

@@ -8,7 +8,7 @@ async function _get(context) {
     id: r.id, title: r.title, title_ja: r.title_ja, artist: r.artist, vocalist: r.vocalist,
     url: r.url, status: r.status, created_at: r.created_at,
     plays: (r.plays || 0) * COUNT_UNIT, likes: (r.likes || 0) * COUNT_UNIT,
-    collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT,
+    collects: (r.collects || 0) * COUNT_UNIT, coins: (r.coins || 0) * COUNT_UNIT, cheer: (r.cheer || 0) * COUNT_UNIT, stick: (r.stick || 0) * COUNT_UNIT, fire: (r.fire || 0) * COUNT_UNIT,
     points: r.points, rank: r.rank, ord: r.ord, vote_banned: r.vote_banned ? 1 : 0, last_rank: r.last_rank,
     change: r.change, week_change_pct: r.week_change_pct, weeks_on: r.weeks_on, best_rank: r.best_rank,
   }));

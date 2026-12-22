@@ -1,11 +1,10 @@
-import { json, fail, DAILY, todayStartIso, isVoteOpen, safe } from '../_lib.js';
+import { json, fail, DAILY, KINDS, todayStartIso, isVoteOpen, isFastVote, safe } from '../_lib.js';
 
 // POST /api/engage —— 播放 / 点赞 / 收藏 / 投币（每人每天限额）
 // body: { track_id, player_id, kind: 'play'|'like'|'collect'|'coin' }
 async function _post({ env, request }) {
   let body;
   try { body = await request.json(); } catch { return fail('无效请求'); }
-  const KINDS = ['play', 'like', 'collect', 'coin'];
   const track_id = String(body.track_id || '').trim();
   const player_id = String(body.player_id || '').trim();
   const kind = String(body.kind || '').trim();
@@ -33,11 +32,12 @@ async function _post({ env, request }) {
   }
 
   const now = new Date().toISOString();
-  await env.DB.prepare('INSERT INTO events(track_id,player_id,kind,created_at) VALUES(?,?,?,?)')
-    .bind(track_id, player_id, kind, now).run();
+  const mult = isFastVote() ? 3 : 1;
+  await env.DB.prepare('INSERT INTO events(track_id,player_id,kind,created_at,mult) VALUES(?,?,?,?,?)')
+    .bind(track_id, player_id, kind, now, mult).run();
   await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
 
-  return json({ ok: true, used: used + 1, limit, left: limit - used - 1 });
+  return json({ ok: true, used: used + 1, limit, left: limit - used - 1, mult: isFastVote() ? 3 : 1 });
 }
 
 export const onRequestPost = safe(_post);

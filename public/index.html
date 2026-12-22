@@ -109,7 +109,7 @@ textarea{height:64px;resize:vertical}
   </div>
 
   <div class="card">
-    <div class="lab"><span class="tabs"><button class="tab on" id="tabTop" type="button">本周 TOP20</button><button class="tab" id="tabAll" type="button">所有投稿</button></span> <span id="voteTag" class="vtag on">投票开放中</span></div>
+    <div class="lab"><span class="tabs"><button class="tab on" id="tabTop" type="button">本周 TOP20</button><button class="tab" id="tabAll" type="button">所有投稿</button></span> <span id="voteTag" class="vtag on">投票开放中</span> <span id="fastTag" class="vtag fast" hidden>⚡ 快速投票 12:00–12:02 · 道具×3</span></div>
     <input id="q" class="q" type="search" placeholder="搜索曲目（中文名 / 日语名 / P主 / 歌姬）…" hidden>
     <div id="list"></div>
     <div id="pg" class="pg"></div>
@@ -132,7 +132,10 @@ textarea{height:64px;resize:vertical}
     { k: 'play', icon: '▶', name: '播放' },
     { k: 'like', icon: '👍', name: '点赞' },
     { k: 'collect', icon: '⭐', name: '收藏' },
-    { k: 'coin', icon: '🪙', name: '投币' }
+    { k: 'coin', icon: '🪙', name: '投币' },
+    { k: 'cheer', icon: '🎉', name: '应援' },
+    { k: 'stick', icon: '📣', name: '荧光棒' },
+    { k: 'fire', icon: '🎆', name: '礼炮' }
   ];
   var voteOpen = true;
 
@@ -184,8 +187,10 @@ textarea{height:64px;resize:vertical}
     try {
       var res = await (await fetch('/api/tracks' + (showAll ? '?all=1' : ''))).json();
       voteOpen = res.vote_open !== false;
+      var fv = !!res.fast_vote;
       var tag = $('voteTag');
-      if (tag) { tag.textContent = voteOpen ? '投票开放中' : '投票已关闭（仅播放）'; tag.className = 'vtag' + (voteOpen ? ' on' : ''); }
+      if (tag) { tag.textContent = voteOpen ? (fv ? '投票开放中 · ⚡快速×3' : '投票开放中') : '投票已关闭（仅播放）'; tag.className = 'vtag' + (voteOpen ? ' on' : ''); }
+      var ft = $('fastTag'); if (ft) ft.hidden = !(voteOpen && fv);
       render(res.items || []);
     } catch (e) {
       render([]);
@@ -230,7 +235,8 @@ textarea{height:64px;resize:vertical}
       var mine = it.owner_id === playerId ? '<span class="mine">我投的</span>' : '';
       var acts = KIND.map(function (x) {
         var dis = (!voteOpen || it.banned) ? ' disabled' : '';
-        return '<button class="act"' + dis + ' data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + (x.k === 'play' ? it.plays : x.k === 'like' ? it.likes : x.k === 'collect' ? it.collects : it.coins) + '</span></button>';
+        var val = { play: it.plays, like: it.likes, collect: it.collects, coin: it.coins, cheer: it.cheer, stick: it.stick, fire: it.fire }[x.k] || 0;
+        return '<button class="act"' + dis + ' data-id="' + escAttr(it.id) + '" data-k="' + x.k + '" data-url="' + escAttr(it.url) + '">' + x.icon + ' <span class="n">' + val + '</span></button>';
       }).join('');
       var div = document.createElement('div');
       div.className = 'item';

@@ -3,11 +3,19 @@
 // 1播放=10000 · 1点赞=20000 · 1收藏=30000 · 1投币=40000
 // 总分 = 播放次数×10000 + 点赞次数×20000 + 收藏次数×30000 + 投币次数×40000
 
-export const UNIT = { play: 10000, like: 20000, collect: 30000, coin: 40000 };
-export const WEIGHT = { play: 1, like: 1, collect: 1, coin: 1 };
+export const UNIT = { play: 10000, like: 20000, collect: 30000, coin: 40000, cheer: 10000, stick: 20000, fire: 30000 };
+export const WEIGHT = { play: 1, like: 1, collect: 1, coin: 1, cheer: 1, stick: 1, fire: 1 };
 export const COUNT_UNIT = 10000;  // 每 1 次互动 = 1 万次该互动
-export const DAILY = { play: 10, like: 5, collect: 3, coin: 1 };
+export const DAILY = { play: 10, like: 5, collect: 3, coin: 1, cheer: 10, stick: 5, fire: 3 };
+export const KINDS = ['play', 'like', 'collect', 'coin', 'cheer', 'stick', 'fire'];
 export const TOP_N = 20;
+
+// 快速投票：每天北京时间 12:00–12:02，所有道具得分 ×3
+export function isFastVote() {
+  const n = new Date();
+  const min = ((n.getUTCHours() + 8) % 24) * 60 + n.getUTCMinutes();
+  return min >= 720 && min < 722;
+}
 
 export function json(data, status = 200, cookie = null) {
   const headers = new Headers({
@@ -22,11 +30,11 @@ export function fail(message, status = 400) {
   return json({ ok: false, error: message }, status);
 }
 
-export function pointsOf(p, l, c, coin) {
-  return p * UNIT.play * WEIGHT.play
-    + l * UNIT.like * WEIGHT.like
-    + c * UNIT.collect * WEIGHT.collect
-    + coin * UNIT.coin * WEIGHT.coin;
+const KEYMAP = { play: 'plays', like: 'likes', collect: 'collects', coin: 'coins', cheer: 'cheer', stick: 'stick', fire: 'fire' };
+export function pointsOf(o) {
+  let p = 0;
+  for (const k of KINDS) p += (o[KEYMAP[k]] || 0) * UNIT[k] * WEIGHT[k];
+  return p;
 }
 
 // ---- 周计算（周一 00:00 UTC 为一周起点） ----
@@ -63,10 +71,13 @@ export async function settle(env) {
         const end = addDays(w, 7);
         const agg = await env.DB.prepare(
           `SELECT track_id,
-             SUM(CASE WHEN kind='play' THEN 1 ELSE 0 END) plays,
-             SUM(CASE WHEN kind='like' THEN 1 ELSE 0 END) likes,
-             SUM(CASE WHEN kind='collect' THEN 1 ELSE 0 END) collects,
-             SUM(CASE WHEN kind='coin' THEN 1 ELSE 0 END) coins
+             SUM(CASE WHEN kind='play' THEN mult ELSE 0 END) plays,
+             SUM(CASE WHEN kind='like' THEN mult ELSE 0 END) likes,
+             SUM(CASE WHEN kind='collect' THEN mult ELSE 0 END) collects,
+             SUM(CASE WHEN kind='coin' THEN mult ELSE 0 END) coins,
+             SUM(CASE WHEN kind='cheer' THEN mult ELSE 0 END) cheer,
+             SUM(CASE WHEN kind='stick' THEN mult ELSE 0 END) stick,
+             SUM(CASE WHEN kind='fire' THEN mult ELSE 0 END) fire
            FROM events
            WHERE created_at >= ? AND created_at < ?
            GROUP BY track_id`
@@ -75,18 +86,20 @@ export async function settle(env) {
           track_id: r.track_id,
           plays: r.plays || 0, likes: r.likes || 0,
           collects: r.collects || 0, coins: r.coins || 0,
-          points: pointsOf(r.plays || 0, r.likes || 0, r.collects || 0, r.coins || 0),
+          cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0,
+          points: pointsOf({ plays: r.plays || 0, likes: r.likes || 0, collects: r.collects || 0, coins: r.coins || 0, cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0 }),
         }));
         arr.sort((a, b) => b.points - a.points);
         for (let i = 0; i < arr.length; i++) {
           const rank = arr[i].points > 0 ? i + 1 : null;
           await env.DB.prepare(
-            `INSERT INTO weekly_stats(track_id,week_start,plays,likes,collects,coins,points,rank)
-             VALUES(?,?,?,?,?,?,?,?)
+            `INSERT INTO weekly_stats(track_id,week_start,plays,likes,collects,coins,cheer,stick,fire,points,rank)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT(track_id,week_start) DO UPDATE SET
                plays=excluded.plays, likes=excluded.likes, collects=excluded.collects,
-               coins=excluded.coins, points=excluded.points, rank=excluded.rank`
-          ).bind(arr[i].track_id, w, arr[i].plays, arr[i].likes, arr[i].collects, arr[i].coins, arr[i].points, rank).run();
+               coins=excluded.coins, cheer=excluded.cheer, stick=excluded.stick, fire=excluded.fire,
+               points=excluded.points, rank=excluded.rank`
+          ).bind(arr[i].track_id, w, arr[i].plays, arr[i].likes, arr[i].collects, arr[i].coins, arr[i].cheer, arr[i].stick, arr[i].fire, arr[i].points, rank).run();
         }
         done.add(w);
       }
@@ -101,10 +114,13 @@ export async function thisWeekAgg(env, weekStart) {
   const end = addDays(weekStart, 7);
   const agg = await env.DB.prepare(
     `SELECT track_id,
-       SUM(CASE WHEN kind='play' THEN 1 ELSE 0 END) plays,
-       SUM(CASE WHEN kind='like' THEN 1 ELSE 0 END) likes,
-       SUM(CASE WHEN kind='collect' THEN 1 ELSE 0 END) collects,
-       SUM(CASE WHEN kind='coin' THEN 1 ELSE 0 END) coins
+       SUM(CASE WHEN kind='play' THEN mult ELSE 0 END) plays,
+       SUM(CASE WHEN kind='like' THEN mult ELSE 0 END) likes,
+       SUM(CASE WHEN kind='collect' THEN mult ELSE 0 END) collects,
+       SUM(CASE WHEN kind='coin' THEN mult ELSE 0 END) coins,
+       SUM(CASE WHEN kind='cheer' THEN mult ELSE 0 END) cheer,
+       SUM(CASE WHEN kind='stick' THEN mult ELSE 0 END) stick,
+       SUM(CASE WHEN kind='fire' THEN mult ELSE 0 END) fire
      FROM events
      WHERE created_at >= ? AND created_at < ?
      GROUP BY track_id`
@@ -114,7 +130,8 @@ export async function thisWeekAgg(env, weekStart) {
     map[r.track_id] = {
       plays: r.plays || 0, likes: r.likes || 0,
       collects: r.collects || 0, coins: r.coins || 0,
-      points: pointsOf(r.plays || 0, r.likes || 0, r.collects || 0, r.coins || 0),
+      cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0,
+      points: pointsOf({ plays: r.plays || 0, likes: r.likes || 0, collects: r.collects || 0, coins: r.coins || 0, cheer: r.cheer || 0, stick: r.stick || 0, fire: r.fire || 0 }),
     };
   }
   return map;

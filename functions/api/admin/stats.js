@@ -5,6 +5,9 @@ const SUM_SQL = `SELECT
   SUM(CASE WHEN kind='like' THEN 1 ELSE 0 END) likes,
   SUM(CASE WHEN kind='collect' THEN 1 ELSE 0 END) collects,
   SUM(CASE WHEN kind='coin' THEN 1 ELSE 0 END) coins,
+  SUM(CASE WHEN kind='cheer' THEN 1 ELSE 0 END) cheer,
+  SUM(CASE WHEN kind='stick' THEN 1 ELSE 0 END) stick,
+  SUM(CASE WHEN kind='fire' THEN 1 ELSE 0 END) fire,
   COUNT(*) total FROM events`;
 
 function todayStartIso() {
@@ -15,7 +18,9 @@ function todayStartIso() {
 function norm(r) {
   return {
     plays: r?.plays || 0, likes: r?.likes || 0,
-    collects: r?.collects || 0, coins: r?.coins || 0, total: r?.total || 0,
+    collects: r?.collects || 0, coins: r?.coins || 0,
+    cheer: r?.cheer || 0, stick: r?.stick || 0, fire: r?.fire || 0,
+    total: r?.total || 0,
   };
 }
 
