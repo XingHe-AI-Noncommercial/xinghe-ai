@@ -214,9 +214,16 @@ export function safe(handler) {
 
 // ---- 共享榜单计算：本周聚合 + 排名 + 周环比/升降/在榜/最高（大厅与管理端通用） ----
 export async function boardRows(env) {
-  const cur = await settle(env);
+  const cur = mondayStart(new Date().toISOString());
   const prev = addDays(cur, -7);
-  const agg = await thisWeekAgg(env, cur);
+  let agg = null;
+  try { await settle(env); agg = await thisWeekAgg(env, cur); } catch (e) { agg = null; }
+  if (!agg) {
+    // 降级：结算失败（例如迁移 0006 未跑、缺 mult 列）时用已结算历史数据，避免整榜 500
+    const ws = (await env.DB.prepare('SELECT track_id, plays, likes, collects, coins, points FROM weekly_stats WHERE week_start=?').bind(cur).all()).results || [];
+    agg = {};
+    ws.forEach(function (r) { agg[r.track_id] = { plays: r.plays || 0, likes: r.likes || 0, collects: r.collects || 0, coins: r.coins || 0, points: r.points || 0 }; });
+  }
   const tracks = (await env.DB.prepare('SELECT * FROM tracks').all()).results || [];
   const rows = tracks.map(t => ({ ...t, ...(agg[t.id] || { plays: 0, likes: 0, collects: 0, coins: 0, points: 0 }) }));
   rows.forEach(r => { r.points = r.points + (r.adjust_points || 0); });

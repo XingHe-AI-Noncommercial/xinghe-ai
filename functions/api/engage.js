@@ -33,8 +33,14 @@ async function _post({ env, request }) {
 
   const now = new Date().toISOString();
   const mult = isFastVote() ? 3 : 1;
-  await env.DB.prepare('INSERT INTO events(track_id,player_id,kind,created_at,mult) VALUES(?,?,?,?,?)')
-    .bind(track_id, player_id, kind, now, mult).run();
+  try {
+    await env.DB.prepare('INSERT INTO events(track_id,player_id,kind,created_at,mult) VALUES(?,?,?,?,?)')
+      .bind(track_id, player_id, kind, now, mult).run();
+  } catch (e) {
+    // 兼容：迁移 0006 未跑（缺 mult 列）时退回不含 mult 的插入
+    await env.DB.prepare('INSERT INTO events(track_id,player_id,kind,created_at) VALUES(?,?,?,?)')
+      .bind(track_id, player_id, kind, now).run();
+  }
   await env.DB.prepare('INSERT OR IGNORE INTO players(id,created_at) VALUES(?,?)').bind(player_id, now).run();
 
   return json({ ok: true, used: used + 1, limit, left: limit - used - 1, mult: isFastVote() ? 3 : 1 });
